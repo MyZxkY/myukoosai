@@ -376,9 +376,10 @@ def format_provider_error(error: Exception) -> str:
         return "Batas request atau kuota tercapai. Tunggu sebentar atau pilih model lain."
     if isinstance(status, int) and status >= 500:
         return "Server provider sedang bermasalah. Coba lagi beberapa saat."
-    if isinstance(error, requests.Timeout):
+    error_type = type(error).__name__
+    if error_type in ("Timeout", "APITimeoutError"):
         return "Koneksi ke provider melewati batas waktu. Coba lagi."
-    if isinstance(error, requests.ConnectionError):
+    if error_type in ("ConnectionError", "APIConnectionError"):
         return "Tidak dapat terhubung ke provider. Periksa koneksi dan coba lagi."
     return "Terjadi kesalahan saat meminta jawaban. Periksa model dan koneksi provider."
 
