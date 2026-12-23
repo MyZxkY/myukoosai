@@ -17,6 +17,7 @@ TARGETS = {
     "validate_knowledge_documents",
     "extract_document_text",
     "retrieve_knowledge_context",
+    "format_web_sources",
 }
 FUNCTIONS = [
     node for node in TREE.body
@@ -36,6 +37,7 @@ validate_personal_memory = NAMESPACE["validate_personal_memory"]
 validate_knowledge_documents = NAMESPACE["validate_knowledge_documents"]
 extract_document_text = NAMESPACE["extract_document_text"]
 retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
+format_web_sources = NAMESPACE["format_web_sources"]
 
 
 def valid_data():
@@ -81,6 +83,19 @@ class MemoryAndKnowledgeTests(unittest.TestCase):
         result = retrieve_knowledge_context(docs, "informasi tentang kucing")
         self.assertIn("Kucing adalah hewan mamalia", result)
         self.assertNotIn("Mobil memakai bahan bakar", result)
+
+
+
+class WebSearchTests(unittest.TestCase):
+    def test_formats_numbered_sources_and_urls(self):
+        formatted = format_web_sources([{
+            "title": "Dokumentasi Python",
+            "url": "https://docs.python.org/",
+            "snippet": "Panduan resmi Python",
+        }])
+        self.assertIn("[1] Dokumentasi Python", formatted)
+        self.assertIn("https://docs.python.org/", formatted)
+        self.assertIn("Panduan resmi Python", formatted)
 
 
 class ProviderErrorTests(unittest.TestCase):
