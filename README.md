@@ -13,7 +13,8 @@ AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, strea
 - Pilihan provider dan model dari katalog masing-masing.
 - OpenRouter Auto Free sebagai pilihan pertama.
 - Streaming jawaban AI.
-- Pengaturan kreativitas (temperature) dan panjang jawaban.
+- Pengaturan kreativitas (temperature), panjang jawaban, dan batas konteks pesan untuk mengontrol pemakaian token pada chat panjang.
+- Preferensi kreativitas, panjang jawaban, dan batas konteks ikut tersimpan di Supabase per akun.
 - System prompt dengan template Asisten Umum, Programmer, Penulis, dan Tutor.
 - Riwayat chat, percakapan, preferensi model, favorit, dan template khusus tersimpan otomatis di Supabase per akun pengguna (jika dikonfigurasi).
 - Banyak percakapan per provider, pencarian judul, pin, duplikasi, dan hapus per chat.
