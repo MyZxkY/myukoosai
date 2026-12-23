@@ -333,7 +333,7 @@ def speech_player_html(text: str) -> str:
     """Build a browser-native speech player with safely encoded answer text."""
     import json
     safe_text = json.dumps(str(text)[:20000], ensure_ascii=False)
-    safe_text = safe_text.replace("<", "\\\\u003c").replace(">", "\\\\u003e").replace("&", "\\\\u0026")
+    safe_text = safe_text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return f"""<!doctype html>
 <html><body style="margin:0;font-family:system-ui,sans-serif;background:transparent;color:inherit">
 <button id="speak" type="button" style="padding:8px 12px;border:1px solid #64748b;border-radius:10px;background:transparent;color:inherit;cursor:pointer">🔊 Bacakan jawaban</button>
