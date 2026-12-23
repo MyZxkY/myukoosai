@@ -1,0 +1,131 @@
+"""Focused unit tests for pure helpers in app.py without starting Streamlit."""
+import ast
+import unittest
+from pathlib import Path
+from typing import Any
+
+
+APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+SOURCE = APP_PATH.read_text(encoding="utf-8")
+TREE = ast.parse(SOURCE, filename=str(APP_PATH))
+TARGETS = {
+    "normalize_chat_title",
+    "deduplicate_models",
+    "validate_cloud_chat_data",
+}
+FUNCTIONS = [
+    node for node in TREE.body
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    and node.name in TARGETS
+]
+if {node.name for node in FUNCTIONS} != TARGETS:
+    raise RuntimeError("A tested helper is missing from app.py")
+
+NAMESPACE = {"Any": Any}
+exec(compile(ast.Module(body=FUNCTIONS, type_ignores=[]), str(APP_PATH), "exec"), NAMESPACE)
+normalize_chat_title = NAMESPACE["normalize_chat_title"]
+deduplicate_models = NAMESPACE["deduplicate_models"]
+validate_cloud_chat_data = NAMESPACE["validate_cloud_chat_data"]
+
+
+def valid_data():
+    return {
+        "provider_conversations": {
+            "OpenRouter": [{
+                "id": "chat-1",
+                "title": "Test",
+                "messages": [{"role": "user", "content": "Halo"}],
+            }]
+        },
+        "active_conversations": {"OpenRouter": "chat-1"},
+    }
+
+
+class ChatTitleTests(unittest.TestCase):
+    def test_collapses_whitespace(self):
+        self.assertEqual(normalize_chat_title("  Halo\\n   dunia  "), "Halo dunia")
+
+    def test_empty_title_uses_fallback(self):
+        self.assertEqual(normalize_chat_title("  "), "Percakapan")
+        self.assertEqual(normalize_chat_title("", "Chat baru"), "Chat baru")
+
+    def test_title_is_limited_to_sixty_characters(self):
+        self.assertEqual(len(normalize_chat_title("x" * 100)), 60)
+
+
+class ModelCatalogTests(unittest.TestCase):
+    def test_deduplicates_and_preserves_first_entry(self):
+        models = deduplicate_models([
+            {"id": " model-a ", "name": " First "},
+            {"id": "model-a", "name": "Second"},
+            {"id": "model-b", "name": ""},
+        ])
+        self.assertEqual([item["id"] for item in models], ["model-a", "model-b"])
+        self.assertEqual(models[0]["name"], "First")
+        self.assertEqual(models[1]["name"], "model-b")
+
+    def test_skips_invalid_entries(self):
+        self.assertEqual(
+            deduplicate_models([None, {}, {"id": " "}, {"id": 42}]),
+            [],
+        )
+
+
+class CloudValidationTests(unittest.TestCase):
+    def assert_invalid(self, data):
+        with self.assertRaises(ValueError):
+            validate_cloud_chat_data(data)
+
+    def test_accepts_valid_data(self):
+        self.assertEqual(validate_cloud_chat_data(valid_data()), valid_data())
+
+    def test_rejects_non_dictionary(self):
+        self.assert_invalid([])
+
+    def test_rejects_duplicate_chat_ids(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"].append({
+            "id": "chat-1", "title": "Duplikat", "messages": [],
+        })
+        self.assert_invalid(data)
+
+    def test_rejects_unknown_active_chat(self):
+        data = valid_data()
+        data["active_conversations"]["OpenRouter"] = "missing"
+        self.assert_invalid(data)
+
+    def test_rejects_invalid_message_role(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"][0]["messages"][0]["role"] = "system"
+        self.assert_invalid(data)
+
+    def test_rejects_oversized_message(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"][0]["messages"][0]["content"] = "x" * 100001
+        self.assert_invalid(data)
+
+    def test_rejects_more_than_two_thousand_messages_per_chat(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"][0]["messages"] = [
+            {"role": "user", "content": "x"}
+        ] * 2001
+        self.assert_invalid(data)
+
+    def test_rejects_oversized_system_prompt(self):
+        data = valid_data()
+        data["system_prompt"] = "x" * 12001
+        self.assert_invalid(data)
+
+    def test_rejects_too_many_custom_prompts(self):
+        data = valid_data()
+        data["custom_prompts"] = {f"template-{i}": "Isi" for i in range(51)}
+        self.assert_invalid(data)
+
+    def test_rejects_invalid_temperature(self):
+        data = valid_data()
+        data["temperature"] = 2.1
+        self.assert_invalid(data)
+
+
+if __name__ == "__main__":
+    unittest.main()
