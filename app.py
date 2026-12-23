@@ -399,6 +399,8 @@ with chat_tab:
     if prompt:
         if not regenerate:
             messages.append({"role": "user", "content": prompt})
+            if active_conversation["title"] == "Chat baru":
+                active_conversation["title"] = prompt.strip().replace("\\n", " ")[:36] or "Percakapan"
         with st.chat_message("user"):
             st.markdown(prompt)
         with st.chat_message("assistant"):
