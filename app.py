@@ -327,6 +327,34 @@ def format_web_sources(results: list[dict[str, str]]) -> str:
         for i, item in enumerate(results, 1)
     )
 
+
+def image_data_url(filename: str, mime_type: str, raw: bytes) -> str:
+    """Validate a small raster image and encode it for OpenAI-compatible vision APIs."""
+    import base64
+    allowed = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+    if mime_type not in allowed or not isinstance(raw, bytes) or not raw or len(raw) > 5 * 1024 * 1024:
+        raise ValueError("Gambar harus JPEG, PNG, WEBP, atau GIF dengan ukuran maksimal 5 MB.")
+    extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    expected = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}
+    if expected.get(extension) != mime_type:
+        raise ValueError("Ekstensi file dan tipe gambar tidak cocok.")
+    return f"data:{mime_type};base64," + base64.b64encode(raw).decode("ascii")
+
+
+def transcribe_audio(base_url: str, api_key: str, raw: bytes, filename: str = "voice.wav") -> str:
+    """Transcribe a bounded audio upload through the configured OpenAI-compatible gateway."""
+    if not isinstance(raw, bytes) or not raw or len(raw) > 10 * 1024 * 1024:
+        raise ValueError("Audio harus berukuran maksimal 10 MB.")
+    normalized = base_url.rstrip("/")
+    if not normalized.endswith("/v1"):
+        normalized += "/v1"
+    client = OpenAI(base_url=normalized + "/", api_key=api_key, timeout=60, max_retries=1)
+    result = client.audio.transcriptions.create(model="whisper-1", file=(filename[:120], raw))
+    text = getattr(result, "text", "")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Tidak ada ucapan yang berhasil dikenali dari audio.")
+    return text.strip()[:100000]
+
 def deduplicate_models(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep the first valid entry for each provider model ID."""
     unique = []
@@ -1266,6 +1294,14 @@ with chat_tab:
         if st.button("↻ Buat ulang jawaban terakhir", key=f"regenerate_{provider}_{active_conversation['id']}"):
             st.session_state.regenerate_chat_id = active_conversation["id"]
             st.rerun()
+    image_upload = st.file_uploader(
+        "🖼️ Lampirkan gambar (opsional)", type=["jpg", "jpeg", "png", "webp", "gif"],
+        key=f"vision_upload_{provider}_{active_conversation['id']}",
+    )
+    audio_upload = st.audio_input(
+        "🎙️ Rekam pesan suara (opsional)",
+        key=f"voice_input_{provider}_{active_conversation['id']}",
+    )
     prompt = st.chat_input("Kirim pesan ke MyUkoosAI...", max_chars=100000)
     regenerate = st.session_state.get("regenerate_chat_id") == active_conversation["id"]
     if regenerate:
@@ -1273,6 +1309,20 @@ with chat_tab:
         if messages and messages[-1]["role"] == "assistant":
             messages.pop()
         prompt = messages[-1]["content"] if messages and messages[-1]["role"] == "user" else None
+    if audio_upload is not None and not prompt and not regenerate:
+        if audio_upload.size > 10 * 1024 * 1024:
+            st.error("Audio maksimal 10 MB.")
+        elif api_key:
+            try:
+                with st.spinner("Mengubah suara menjadi teks..."):
+                    prompt = transcribe_audio(base_url, api_key, audio_upload.getvalue(), audio_upload.name or "voice.wav")
+                st.caption("🎙️ Transkripsi: " + prompt[:500])
+            except Exception as audio_exc:
+                st.error(f"Transkripsi suara gagal: {format_provider_error(audio_exc)}")
+        else:
+            st.error(f"API key {config['key_name']} belum diatur.")
+    if image_upload is not None and not prompt and not regenerate:
+        prompt = "Tolong analisis gambar yang saya lampirkan."
     if prompt:
         if not regenerate:
             messages.append({"role": "user", "content": prompt})
@@ -1342,6 +1392,17 @@ with chat_tab:
                                 "content": "RENCANA KERJA AGENT (panduan, bukan bukti):\\n" + plan_text[:4000],
                             })
                     request_messages.extend(messages[-st.session_state.context_window:])
+                    if image_upload is not None and not regenerate:
+                        image_url = image_data_url(
+                            image_upload.name, image_upload.type or "", image_upload.getvalue()
+                        )
+                        request_messages[-1] = {
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": prompt},
+                                {"type": "image_url", "image_url": {"url": image_url}},
+                            ],
+                        }
                     if len(messages) > st.session_state.context_window:
                         st.caption(
                             f"Konteks dibatasi ke {st.session_state.context_window} pesan terbaru "
