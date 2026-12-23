@@ -1,6 +1,9 @@
+import hashlib
 import json
 import os
+import secrets
 import uuid
+from urllib.parse import urlencode
 from typing import Any
 
 import requests
@@ -73,6 +76,30 @@ def supabase_auth(base_url: str, anon_key: str, endpoint: str, payload: dict):
 
 def supabase_table_url(base_url: str) -> str:
     return f"{base_url.rstrip('/')}/rest/v1/myukoosai_user_data"
+
+
+def supabase_google_authorize_url(base_url: str, api_key: str, redirect_url: str, verifier: str) -> str:
+    challenge = __import__("base64").urlsafe_b64encode(
+        hashlib.sha256(verifier.encode("utf-8")).digest()
+    ).decode("ascii").rstrip("=")
+    params = {
+        "provider": "google",
+        "redirect_to": redirect_url,
+        "code_challenge": challenge,
+        "code_challenge_method": "s256",
+    }
+    return f"{base_url.rstrip('/')}/auth/v1/authorize?{urlencode(params)}"
+
+
+def supabase_exchange_oauth_code(base_url: str, api_key: str, code: str, verifier: str) -> dict:
+    response = requests.post(
+        f"{base_url.rstrip('/')}/auth/v1/token?grant_type=pkce",
+        headers={"apikey": api_key, "Content-Type": "application/json"},
+        json={"auth_code": code, "code_verifier": verifier},
+        timeout=30,
+    )
+    response.raise_for_status()
+    return response.json()
 
 
 
@@ -241,10 +268,47 @@ SUPABASE_ANON_KEY = secret("SUPABASE_ANON_KEY")
 if SUPABASE_URL and SUPABASE_ANON_KEY:
     if "supabase_auth_data" not in st.session_state:
         st.session_state.supabase_auth_data = None
+
+    # Complete Google OAuth PKCE callback before rendering the login form.
+    _oauth_code = st.query_params.get("code")
+    if _oauth_code and not st.session_state.get("supabase_auth_data"):
+        _verifier = st.session_state.get("google_pkce_verifier")
+        if not _verifier:
+            st.error("Sesi login Google tidak ditemukan. Silakan coba masuk kembali.")
+            st.query_params.clear()
+        else:
+            try:
+                st.session_state.supabase_auth_data = supabase_exchange_oauth_code(
+                    SUPABASE_URL, SUPABASE_ANON_KEY, _oauth_code, _verifier
+                )
+                st.session_state.pop("google_pkce_verifier", None)
+                st.query_params.clear()
+                st.rerun()
+            except Exception as _oauth_exc:
+                st.error(f"Login Google gagal: {_oauth_exc}")
+                st.query_params.clear()
+
     if not st.session_state.supabase_auth_data:
         st.markdown("## ✦ MyUkoosAI · Masuk")
         st.caption("Masuk atau buat akun untuk menyimpan riwayat chat secara permanen di Supabase.")
-        auth_tab_login, auth_tab_signup = st.tabs(["Masuk", "Buat akun"])
+        _app_url = secret("APP_URL")
+        if not _app_url:
+            try:
+                _app_url = st.context.url.split("?")[0].split("#")[0]
+            except Exception:
+                _app_url = ""
+        if _app_url:
+            if "google_pkce_verifier" not in st.session_state:
+                st.session_state.google_pkce_verifier = secrets.token_urlsafe(48)
+            _google_url = supabase_google_authorize_url(
+                SUPABASE_URL, SUPABASE_ANON_KEY, _app_url,
+                st.session_state.google_pkce_verifier,
+            )
+            st.link_button("🌐 Lanjutkan dengan Google", _google_url, use_container_width=True)
+        else:
+            st.info("Tambahkan APP_URL di Streamlit Secrets untuk mengaktifkan tombol Google Login.")
+
+        auth_tab_login, auth_tab_signup = st.tabs(["Masuk dengan Email", "Buat akun dengan Email"])
         with auth_tab_login:
             with st.form("supabase_login_form"):
                 login_email = st.text_input("Email", key="sb_login_email")
