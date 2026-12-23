@@ -138,11 +138,35 @@ def persist_auth_cookie(auth: dict) -> bool:
     return True
 
 
+def extract_auth_cookie_value(browser_cookies: Any, request_cookies: Any, cookie_name: str) -> str | None:
+    """Prefer the browser component's cookie snapshot, then the initial HTTP request."""
+    for source in (browser_cookies, request_cookies):
+        if isinstance(source, dict):
+            value = source.get(cookie_name)
+            if isinstance(value, str) and value:
+                return value
+    return None
+
+
 def restore_auth_cookie(base_url: str, anon_key: str) -> dict | None:
     cipher = auth_cookie_cipher()
-    # Streamlit's request context reads cookies sent by the browser on page load.
-    # This avoids mounting a cookie component before the OAuth flow has completed.
-    encrypted = st.context.cookies.get(AUTH_COOKIE_NAME)
+    if cipher is None:
+        return None
+    # Read the live browser cookie jar first. Streamlit's request context only
+    # contains cookies from the initial HTTP request and can be empty on a
+    # component's first render.
+    browser_cookies = {}
+    try:
+        controller = CookieController(key="myukoosai_auth_cookie_reader")
+        browser_cookies = controller.getAll() or {}
+        if not isinstance(browser_cookies, dict) or not browser_cookies.get(AUTH_COOKIE_NAME):
+            time.sleep(0.6)
+            browser_cookies = controller.getAll() or {}
+    except Exception:
+        browser_cookies = {}
+    encrypted = extract_auth_cookie_value(
+        browser_cookies, st.context.cookies, AUTH_COOKIE_NAME
+    )
     if cipher is None or not isinstance(encrypted, str) or not encrypted:
         return None
     try:
@@ -934,6 +958,11 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
     if not st.session_state.supabase_auth_data:
         st.markdown("## ✦ MyUkoosAI · Masuk")
         st.caption("Masuk atau buat akun untuk menyimpan riwayat chat secara permanen di Supabase.")
+        if auth_cookie_cipher() is None:
+            st.warning(
+                "Agar tidak perlu login ulang setelah refresh, tambahkan AUTH_COOKIE_SECRET "
+                "di Streamlit Secrets. Gunakan nilai acak panjang dan stabil; jangan kirim nilainya ke chat."
+            )
         # Use the explicit production URL first. Streamlit's runtime URL can
         # report an alias/legacy hostname when an app has been renamed.
         _app_url = secret("APP_URL") or "https://myiamenakso.streamlit.app"
