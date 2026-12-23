@@ -405,9 +405,10 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                 SUPABASE_URL, SUPABASE_ANON_KEY, _current_auth
             )
         except Exception as _refresh_exc:
-            st.error("Sesi Supabase tidak dapat diperbarui. Silakan keluar lalu masuk kembali.")
+            # Keep the logout control available so the user can recover
+            # manually instead of trapping the app behind st.stop().
+            st.error("Sesi Supabase kedaluwarsa atau tidak dapat diperbarui. Klik Keluar, lalu masuk kembali.")
             st.caption(f"Detail: {_refresh_exc}")
-            st.stop()
 
     if st.button("Keluar dari akun Supabase", key="supabase_logout"):
         # Clear account-scoped data so a later login cannot inherit this user's
