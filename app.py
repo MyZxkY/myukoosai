@@ -187,6 +187,21 @@ def validate_personal_memory(items: Any) -> list[str]:
     return clean
 
 
+def validate_project_instructions(items: Any) -> dict[str, str]:
+    """Validate bounded per-workspace instructions stored with the user's account."""
+    if not isinstance(items, dict) or len(items) > 30:
+        raise ValueError("Instruksi workspace harus berupa maksimal 30 proyek.")
+    clean = {}
+    for name, instructions in items.items():
+        if (
+            not isinstance(name, str) or not name.strip() or len(name) > 60
+            or not isinstance(instructions, str) or len(instructions) > 4000
+        ):
+            raise ValueError("Nama atau instruksi workspace tidak valid.")
+        clean[name.strip()] = instructions.strip()
+    return clean
+
+
 def validate_knowledge_documents(items: Any) -> list[dict[str, str]]:
     """Validate text-only document records before loading them from cloud storage."""
     if not isinstance(items, list) or len(items) > 10:
@@ -572,6 +587,8 @@ def validate_cloud_chat_data(data: dict) -> dict:
         validate_personal_memory(data["personal_memory"])
     if "knowledge_documents" in data:
         validate_knowledge_documents(data["knowledge_documents"])
+    if "project_instructions" in data:
+        validate_project_instructions(data["project_instructions"])
     conversations = data.get("provider_conversations", {})
     active = data.get("active_conversations", {})
     if not isinstance(conversations, dict) or not isinstance(active, dict):
@@ -1027,7 +1044,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             "provider_conversations", "active_conversations", "provider_chats",
             "model_preferences", "favorite_models", "custom_prompts",
             "system_prompt", "temperature", "max_tokens", "context_window",
-            "personal_memory", "knowledge_documents",
+            "personal_memory", "knowledge_documents", "project_instructions",
         ):
             st.session_state.pop(_key, None)
         st.rerun()
@@ -1051,6 +1068,8 @@ if "personal_memory" not in st.session_state:
     st.session_state.personal_memory = []
 if "knowledge_documents" not in st.session_state:
     st.session_state.knowledge_documents = []
+if "project_instructions" not in st.session_state:
+    st.session_state.project_instructions = {}
 
 
 
@@ -1080,6 +1099,9 @@ if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_da
                         st.session_state[_key] = _cloud[_key]
                 st.session_state.personal_memory = _cloud.get("personal_memory", [])
                 st.session_state.knowledge_documents = _cloud.get("knowledge_documents", [])
+                st.session_state.project_instructions = validate_project_instructions(
+                    _cloud.get("project_instructions", {})
+                )
                 if isinstance(_cloud.get("system_prompt"), str):
                     st.session_state.system_prompt = _cloud["system_prompt"]
                 if isinstance(_cloud.get("temperature"), (int, float)):
@@ -1424,6 +1446,26 @@ with chat_tab:
         if st.button("Simpan workspace", key=f"save_project_{provider}_{active_conversation['id']}", use_container_width=True):
             active_conversation["project"] = project_name.strip()[:60] or "Umum"
             st.rerun()
+        current_project = active_conversation.get("project", "Umum")
+        with st.expander(f"Instruksi khusus · {current_project}"):
+            project_instruction = st.text_area(
+                "Instruksi yang otomatis dipakai di semua chat workspace ini",
+                value=st.session_state.project_instructions.get(current_project, ""),
+                max_chars=4000, height=110,
+                key=f"project_instruction_{provider}_{active_conversation['id']}",
+                help="Instruksi workspace digabung dengan system prompt utama dan hanya berlaku pada proyek ini.",
+            )
+            if st.button("Simpan instruksi workspace", key=f"save_project_instruction_{provider}_{active_conversation['id']}", use_container_width=True):
+                if current_project not in st.session_state.project_instructions and len(st.session_state.project_instructions) >= 30:
+                    st.warning("Maksimal 30 workspace dengan instruksi.")
+                elif project_instruction.strip():
+                    st.session_state.project_instructions[current_project] = project_instruction.strip()
+                    st.success("Instruksi workspace disimpan.")
+                    st.rerun()
+                else:
+                    st.session_state.project_instructions.pop(current_project, None)
+                    st.success("Instruksi workspace dihapus.")
+                    st.rerun()
         renamed = st.text_input(
             "Nama percakapan",
             value=active_conversation["title"][:60],
@@ -1596,6 +1638,12 @@ with chat_tab:
                         memory_lines = "\n".join(f"- {item}" for item in st.session_state.personal_memory)
                         system_parts.append(
                             "MEMORY PENGGUNA (catatan yang sengaja disimpan pengguna; gunakan bila relevan):\n" + memory_lines
+                        )
+                    _active_project = active_conversation.get("project", "Umum")
+                    _project_instruction = st.session_state.project_instructions.get(_active_project, "")
+                    if _project_instruction:
+                        system_parts.append(
+                            f"INSTRUKSI WORKSPACE '{_active_project}':\n{_project_instruction}"
                         )
                     if system_parts:
                         request_messages.append({"role": "system", "content": "\n\n".join(system_parts)})
@@ -1900,6 +1948,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_da
             "context_window": st.session_state.context_window,
             "personal_memory": st.session_state.personal_memory,
             "knowledge_documents": st.session_state.knowledge_documents,
+            "project_instructions": st.session_state.project_instructions,
         }
         # Avoid a database write on every Streamlit rerun. Save only when
         # the account's serialized data has actually changed.
