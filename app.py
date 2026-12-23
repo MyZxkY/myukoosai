@@ -1074,22 +1074,25 @@ with chat_tab:
                     answer = answer or "(Model mengembalikan jawaban kosong.)"
                     if compare_enabled and compare_model:
                         st.markdown(f"**Jawaban pembanding · {compare_model}**")
-                        compare_stream = chat_completion(
-                            provider,
-                            base_url,
-                            api_key,
-                            compare_model,
-                            request_messages,
-                            temperature,
-                            max_tokens,
-                        )
-                        compare_answer = st.write_stream(
-                            chunk.choices[0].delta.content
-                            for chunk in compare_stream
-                            if chunk.choices and chunk.choices[0].delta.content
-                        )
-                        compare_answer = compare_answer or "(Model pembanding mengembalikan jawaban kosong.)"
-                        answer += f"\\n\\n---\\n\\n**Jawaban pembanding · {compare_model}**\\n\\n{compare_answer}"
+                        try:
+                            compare_stream = chat_completion(
+                                provider,
+                                base_url,
+                                api_key,
+                                compare_model,
+                                request_messages,
+                                temperature,
+                                max_tokens,
+                            )
+                            compare_answer = st.write_stream(
+                                chunk.choices[0].delta.content
+                                for chunk in compare_stream
+                                if chunk.choices and chunk.choices[0].delta.content
+                            )
+                            compare_answer = compare_answer or "(Model pembanding mengembalikan jawaban kosong.)"
+                            answer += f"\\n\\n---\\n\\n**Jawaban pembanding · {compare_model}**\\n\\n{compare_answer}"
+                        except Exception as compare_exc:
+                            st.warning(f"Model pembanding gagal: {format_provider_error(compare_exc)}")
                 except Exception as exc:
                     answer = f"Permintaan gagal: {format_provider_error(exc)}"
                     st.error(answer)
