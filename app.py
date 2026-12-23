@@ -365,6 +365,24 @@ def get_model_catalog(provider: str, base_url: str, api_key: str) -> list[dict[s
     return fetch_provider_models(base_url, api_key)
 
 
+def format_provider_error(error: Exception) -> str:
+    """Translate common gateway failures into actionable, non-secret messages."""
+    status = getattr(error, "status_code", None)
+    if status in (401, 403):
+        return "Autentikasi ditolak. Periksa API key dan izin provider."
+    if status == 404:
+        return "Model atau endpoint tidak ditemukan. Periksa ID model yang dipilih."
+    if status == 429:
+        return "Batas request atau kuota tercapai. Tunggu sebentar atau pilih model lain."
+    if isinstance(status, int) and status >= 500:
+        return "Server provider sedang bermasalah. Coba lagi beberapa saat."
+    if isinstance(error, requests.Timeout):
+        return "Koneksi ke provider melewati batas waktu. Coba lagi."
+    if isinstance(error, requests.ConnectionError):
+        return "Tidak dapat terhubung ke provider. Periksa koneksi dan coba lagi."
+    return "Terjadi kesalahan saat meminta jawaban. Periksa model dan koneksi provider."
+
+
 def chat_completion(
     provider: str,
     base_url: str,
@@ -388,7 +406,7 @@ def chat_completion(
                 base_url=normalized + "/",
                 api_key=api_key,
                 timeout=90,
-                max_retries=0,
+                max_retries=2,
                 default_headers=(
                     {"HTTP-Referer": secret("APP_URL") or "https://myiamenakso.streamlit.app", "X-Title": "MyUkoosAI"}
                     if provider == "OpenRouter"
@@ -1072,7 +1090,7 @@ with chat_tab:
                         compare_answer = compare_answer or "(Model pembanding mengembalikan jawaban kosong.)"
                         answer += f"\\n\\n---\\n\\n**Jawaban pembanding · {compare_model}**\\n\\n{compare_answer}"
                 except Exception as exc:
-                    answer = f"Permintaan gagal: {exc}"
+                    answer = f"Permintaan gagal: {format_provider_error(exc)}"
                     st.error(answer)
         messages.append({"role": "assistant", "content": answer})
 
