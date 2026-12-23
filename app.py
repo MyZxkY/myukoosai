@@ -207,6 +207,8 @@ if "model_preferences" not in st.session_state:
     st.session_state.model_preferences = {}
 if "favorite_models" not in st.session_state:
     st.session_state.favorite_models = {}
+if "custom_prompts" not in st.session_state:
+    st.session_state.custom_prompts = {}
 
 with st.sidebar:
     st.markdown("## ✦ MyUkoosAI")
@@ -234,15 +236,29 @@ with st.sidebar:
     )
     st.session_state.max_tokens = max_tokens
     with st.expander("Instruksi AI (system prompt)"):
-        preset = st.selectbox("Template", list(PROMPT_PRESETS.keys()))
+        available_prompts = {**PROMPT_PRESETS, **st.session_state.custom_prompts}
+        preset = st.selectbox("Template", list(available_prompts.keys()))
         if st.button("Pakai template", use_container_width=True):
-            st.session_state.system_prompt = PROMPT_PRESETS[preset]
+            st.session_state.system_prompt = available_prompts[preset]
         st.session_state.system_prompt = st.text_area(
-            "Instruksi khusus",
-            value=st.session_state.system_prompt,
-            height=150,
+            "Instruksi khusus", value=st.session_state.system_prompt, height=150,
             help="Instruksi ini berlaku untuk percakapan provider yang sedang dipilih.",
         )
+        st.markdown("**Simpan template sendiri**")
+        custom_name = st.text_input("Nama template", key="custom_prompt_name")
+        custom_body = st.text_area("Isi template", key="custom_prompt_body", height=90)
+        if st.button("Simpan template", key="save_custom_prompt", use_container_width=True):
+            if custom_name.strip() and custom_body.strip():
+                st.session_state.custom_prompts[custom_name.strip()[:40]] = custom_body.strip()
+                st.success("Template tersimpan selama sesi aktif.")
+                st.rerun()
+            else:
+                st.warning("Isi nama dan instruksi template terlebih dahulu.")
+        if st.session_state.custom_prompts:
+            delete_prompt = st.selectbox("Hapus template tersimpan", list(st.session_state.custom_prompts), key="delete_custom_prompt_choice")
+            if st.button("Hapus template", key="delete_custom_prompt", use_container_width=True):
+                st.session_state.custom_prompts.pop(delete_prompt, None)
+                st.rerun()
     st.divider()
     if st.button("↻ Muat ulang katalog model", use_container_width=True):
         load_bangunweb_models.clear()
@@ -359,16 +375,31 @@ with chat_tab:
             st.rerun()
 
     if len(conversations) > 1:
-        chat_labels = {f"{item['title']} · {len(item['messages'])} pesan": item["id"] for item in conversations}
-        current_label = next((label for label, chat_id in chat_labels.items() if chat_id == active_conversation["id"]), list(chat_labels)[-1])
-        chosen_label = st.selectbox("Riwayat chat", list(chat_labels), index=list(chat_labels).index(current_label))
-        if chat_labels[chosen_label] != active_conversation["id"]:
-            st.session_state.active_conversations[provider] = chat_labels[chosen_label]
-            st.rerun()
+        history_query = st.text_input("Cari judul percakapan", placeholder="Filter riwayat...", key=f"history_search_{provider}")
+        ordered_chats = sorted(conversations, key=lambda item: (not item.get("pinned", False), conversations.index(item)))
+        filtered_chats = [item for item in ordered_chats if history_query.casefold() in item["title"].casefold()]
+        if not filtered_chats:
+            st.caption("Tidak ada percakapan yang cocok.")
+        else:
+            chat_labels = {f"{'★ ' if item.get('pinned') else ''}{item['title']} · {len(item['messages'])} pesan · {item['id'][:6]}": item["id"] for item in filtered_chats}
+            current_label = next((label for label, chat_id in chat_labels.items() if chat_id == active_conversation["id"]), list(chat_labels)[0])
+            chosen_label = st.selectbox("Riwayat chat", list(chat_labels), index=list(chat_labels).index(current_label))
+            if chat_labels[chosen_label] != active_conversation["id"]:
+                st.session_state.active_conversations[provider] = chat_labels[chosen_label]
+                st.rerun()
     with st.expander("Kelola chat ini"):
         renamed = st.text_input("Nama percakapan", value=active_conversation["title"], key=f"rename_{provider}_{active_conversation['id']}")
         if st.button("Simpan nama", key=f"save_name_{provider}_{active_conversation['id']}"):
             active_conversation["title"] = renamed.strip() or "Percakapan"
+            st.rerun()
+        pin_label = "★ Lepas pin" if active_conversation.get("pinned") else "☆ Pin percakapan"
+        if st.button(pin_label, key=f"pin_chat_{provider}_{active_conversation['id']}"):
+            active_conversation["pinned"] = not active_conversation.get("pinned", False)
+            st.rerun()
+        if st.button("Duplikat chat", key=f"duplicate_chat_{provider}_{active_conversation['id']}"):
+            duplicate = {"id": str(uuid.uuid4()), "title": (active_conversation["title"] + " (salinan)")[:60], "messages": [dict(item) for item in messages], "pinned": False}
+            conversations.append(duplicate)
+            st.session_state.active_conversations[provider] = duplicate["id"]
             st.rerun()
         if st.button("Hapus chat ini", key=f"delete_chat_{provider}_{active_conversation['id']}"):
             conversations.remove(active_conversation)
@@ -501,9 +532,14 @@ with st.sidebar:
             "⬇ Ekspor JSON (chat)",
             json.dumps({"provider": provider, "model": selected_model, "title": active_conversation["title"], "messages": messages}, ensure_ascii=False, indent=2),
             file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}-chat.json",
-            mime="application/json",
-            use_container_width=True,
+            mime="application/json", use_container_width=True,
         )
+    st.download_button(
+        "⬇ Backup semua percakapan",
+        json.dumps({"version": 1, "provider": provider, "conversations": conversations}, ensure_ascii=False, indent=2),
+        file_name=f"myukoosai-backup-{provider.lower().replace('.', '').replace(' ', '-')}.json",
+        mime="application/json", use_container_width=True,
+    )
         st.download_button(
             "⬇ Unduh sebagai Markdown",
             markdown_transcript,
