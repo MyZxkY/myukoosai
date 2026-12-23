@@ -286,5 +286,26 @@ class CloudValidationTests(unittest.TestCase):
         self.assert_invalid(data)
 
 
+class SpeechAndBackupTests(unittest.TestCase):
+    def test_speech_player_escapes_script_breakout_text(self):
+        html = NAMESPACE["speech_player_html"]("</script><script>alert(1)</script>")
+        self.assertNotIn("</script><script>alert(1)", html)
+        self.assertIn("\\\\u003c/script\\\\u003e", html)
+
+    def test_full_backup_keeps_all_providers_and_active_chat(self):
+        backup = NAMESPACE["build_all_chat_backup"](
+            {"OpenRouter": [{"id": "a", "title": "Halo", "messages": [{"role": "user", "content": "Hai"}]}],
+             "Bangunweb.com": []},
+            {"OpenRouter": "a"},
+        )
+        self.assertEqual(backup["version"], 2)
+        self.assertEqual(set(backup["provider_conversations"]), {"OpenRouter", "Bangunweb.com"})
+        self.assertEqual(backup["active_conversations"], {"OpenRouter": "a"})
+
+    def test_full_backup_rejects_unknown_active_chat(self):
+        with self.assertRaises(ValueError):
+            NAMESPACE["build_all_chat_backup"]({"OpenRouter": []}, {"OpenRouter": "missing"})
+
+
 if __name__ == "__main__":
     unittest.main()
