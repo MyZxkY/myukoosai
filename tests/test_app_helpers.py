@@ -160,6 +160,36 @@ class CloudValidationTests(unittest.TestCase):
         data["context_window"] = 20
         self.assertEqual(validate_cloud_chat_data(data), data)
 
+    def test_rejects_boolean_temperature(self):
+        data = valid_data()
+        data["temperature"] = True
+        self.assert_invalid(data)
+
+    def test_rejects_context_window_over_sixty(self):
+        data = valid_data()
+        data["context_window"] = 64
+        self.assert_invalid(data)
+
+    def test_rejects_oversized_custom_prompt_body(self):
+        data = valid_data()
+        data["custom_prompts"] = {"Template": "x" * 4001}
+        self.assert_invalid(data)
+
+    def test_rejects_favorites_over_limit(self):
+        data = valid_data()
+        data["favorite_models"] = {"OpenRouter": [f"model-{i}" for i in range(501)]}
+        self.assert_invalid(data)
+
+    def test_rejects_model_preference_over_limit(self):
+        data = valid_data()
+        data["model_preferences"] = {"OpenRouter": "x" * 201}
+        self.assert_invalid(data)
+
+    def test_rejects_non_list_conversations(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"] = {}
+        self.assert_invalid(data)
+
 
 if __name__ == "__main__":
     unittest.main()
