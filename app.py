@@ -22,6 +22,13 @@ PROVIDERS = {
     },
 }
 
+PROMPT_PRESETS = {
+    "Asisten umum": "Kamu adalah asisten AI yang ramah, akurat, dan membantu. Jawab dalam bahasa yang digunakan pengguna.",
+    "Programmer senior": "Kamu adalah programmer senior. Berikan solusi yang aman, efisien, mudah dipahami, dan sertakan kode lengkap bila diperlukan.",
+    "Penulis kreatif": "Kamu adalah penulis kreatif. Buat tulisan yang menarik, natural, jelas, dan sesuai tujuan pengguna.",
+    "Tutor belajar": "Kamu adalah tutor yang sabar. Jelaskan konsep secara bertahap dengan contoh sederhana dan periksa pemahaman pengguna.",
+}
+
 
 def secret(name: str, default: str = "") -> str:
     try:
@@ -37,7 +44,6 @@ def models_endpoint(base_url: str) -> str:
 
 @st.cache_data(ttl=300, show_spinner=False)
 def load_bangunweb_models(base_url: str) -> list[dict[str, Any]]:
-    # Model catalog is public. API keys are deliberately excluded from cache keys.
     response = requests.get(models_endpoint(base_url), timeout=15)
     response.raise_for_status()
     payload = response.json()
@@ -58,7 +64,7 @@ def fetch_provider_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
     response = requests.get(
         models_endpoint(base_url),
         headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
-        timeout=15,
+        timeout=20,
     )
     response.raise_for_status()
     payload = response.json()
@@ -78,7 +84,15 @@ def get_model_catalog(provider: str, base_url: str, api_key: str) -> list[dict[s
     return fetch_provider_models(base_url, api_key)
 
 
-def chat_completion(provider: str, base_url: str, api_key: str, model: str, messages: list[dict]):
+def chat_completion(
+    provider: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+):
     urls = [base_url]
     fallback = PROVIDERS[provider].get("fallback_url")
     if fallback and fallback not in urls:
@@ -89,8 +103,24 @@ def chat_completion(provider: str, base_url: str, api_key: str, model: str, mess
             normalized = url.rstrip("/")
             if not normalized.endswith("/v1"):
                 normalized += "/v1"
-            client = OpenAI(base_url=normalized + "/", api_key=api_key, timeout=90, max_retries=0)
-            return client.chat.completions.create(model=model, messages=messages, stream=True)
+            client = OpenAI(
+                base_url=normalized + "/",
+                api_key=api_key,
+                timeout=90,
+                max_retries=0,
+                default_headers=(
+                    {"HTTP-Referer": "https://myukoosai.streamlit.app", "X-Title": "MyUkoosAI"}
+                    if provider == "OpenRouter"
+                    else None
+                ),
+            )
+            return client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                stream=True,
+            )
         except Exception as exc:
             last_error = exc
             if index == len(urls) - 1:
@@ -98,137 +128,286 @@ def chat_completion(provider: str, base_url: str, api_key: str, model: str, mess
     raise last_error
 
 
-st.markdown("""
-<style>
-.block-container {max-width:1080px;padding-top:1.5rem;padding-bottom:3rem}
-[data-testid="stAppViewContainer"] {background:radial-gradient(circle at 12% 0%,#172943 0,#0b1020 42%,#080b13 100%)}
-.hero {padding:1.35rem 1.5rem;border:1px solid #293750;border-radius:20px;background:linear-gradient(120deg,#111d31ee,#101725cc);margin-bottom:1rem}
-.hero h1 {margin:0;color:#f4f7ff;font-size:2rem;letter-spacing:-.04em}
-.hero p {color:#aab8ce;margin:.35rem 0 0}
-.stChatMessage {border:1px solid #26334a;border-radius:16px;background:#10182788}
-div[data-testid="stSidebar"] {background:#0b1220}
-div[data-testid="stMetric"] {background:#101a2b;border:1px solid #26334a;padding:12px;border-radius:12px}
-</style>
-""", unsafe_allow_html=True)
-
 st.markdown(
-    '<div class="hero"><h1>✦ MyUkoosAI</h1><p>Satu workspace chat untuk memilih provider dan model AI secara terpisah.</p></div>',
+    """
+<style>
+:root { color-scheme: dark; }
+[data-testid="stAppViewContainer"] {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(41,91,150,.24), transparent 38%),
+    radial-gradient(ellipse at 92% 12%, rgba(105,65,180,.14), transparent 32%),
+    #080d18;
+}
+[data-testid="stHeader"] { background: transparent; }
+.block-container { max-width: 1180px; padding-top: 1.8rem; padding-bottom: 3.5rem; }
+[data-testid="stSidebar"] { background: #0b1220; border-right: 1px solid #1d2a40; }
+.hero {
+  position:relative; overflow:hidden; padding:1.7rem 1.8rem; margin-bottom:1.2rem;
+  border:1px solid #2b3d59; border-radius:24px;
+  background:linear-gradient(115deg,rgba(19,37,63,.96),rgba(19,24,43,.92));
+  box-shadow:0 18px 60px rgba(0,0,0,.18);
+}
+.hero:after {
+  content:"✦"; position:absolute; right:34px; top:-28px; font-size:150px;
+  color:rgba(130,174,255,.08); pointer-events:none;
+}
+.hero h1 { margin:0; color:#f4f7ff; font-size:2.25rem; letter-spacing:-.055em; font-weight:800; }
+.hero p { margin:.45rem 0 0; color:#a9bad3; font-size:1rem; }
+.eyebrow { color:#8eb8ff; font-size:.72rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; margin-bottom:.45rem; }
+.pill {
+  display:inline-block; padding:5px 10px; margin:12px 6px 0 0; border-radius:999px;
+  border:1px solid #344967; color:#c7d8f3; background:#172943; font-size:.75rem;
+}
+.section-title { color:#edf3ff; font-size:1.08rem; font-weight:700; margin:.35rem 0 .7rem; }
+div[data-testid="stMetric"] {
+  background:linear-gradient(145deg,#111d30,#0e1727); border:1px solid #263852;
+  border-radius:16px; padding:14px 16px;
+}
+div[data-testid="stMetricLabel"] { color:#9fb1ca; }
+div[data-testid="stMetricValue"] { color:#f2f6ff; }
+.stChatMessage { border:1px solid #24344c; border-radius:17px; background:rgba(15,25,41,.72); padding:.8rem 1rem; }
+.stChatInputContainer { border-color:#30435f; }
+.stButton>button, .stDownloadButton>button {
+  border-radius:12px; border:1px solid #344967; min-height:2.6rem;
+}
+.stButton>button[kind="primary"] { background:linear-gradient(100deg,#356fd1,#6953bd); border:0; }
+div[data-baseweb="select"] > div, div[data-baseweb="input"] > div, div[data-baseweb="textarea"] > div {
+  border-radius:11px;
+}
+hr { border-color:#22324a; }
+@media (max-width: 700px) {
+  .block-container { padding-left:1rem; padding-right:1rem; padding-top:1rem; }
+  .hero { padding:1.25rem; border-radius:18px; }
+  .hero h1 { font-size:1.8rem; }
+  .hero:after { right:10px; font-size:100px; }
+}
+</style>
+""",
     unsafe_allow_html=True,
 )
 
+if "provider_chats" not in st.session_state:
+    st.session_state.provider_chats = {}
+if "system_prompt" not in st.session_state:
+    st.session_state.system_prompt = PROMPT_PRESETS["Asisten umum"]
+if "temperature" not in st.session_state:
+    st.session_state.temperature = 0.7
+if "max_tokens" not in st.session_state:
+    st.session_state.max_tokens = 2048
+
 with st.sidebar:
-    st.title("Pengaturan")
-    provider = st.selectbox("Provider", list(PROVIDERS.keys()))
+    st.markdown("## ✦ MyUkoosAI")
+    st.caption("AI workspace")
+    st.divider()
+    st.markdown("**Provider & model**")
+    provider = st.selectbox("Provider", list(PROVIDERS.keys()), label_visibility="collapsed")
     config = PROVIDERS[provider]
     api_key = secret(config["key_name"])
     base_url = config["base_url"]
-    if provider == "Bangunweb.com":
-        st.caption("Katalog model Bangunweb dapat dibaca tanpa API key.")
+    if api_key:
+        st.success("API key terdeteksi", icon="🔐")
     else:
-        st.caption("OpenRouter · Auto Free diprioritaskan agar otomatis memilih model gratis.")
-    if not api_key:
-        st.warning(f"Tambahkan {config['key_name']} di Streamlit Secrets untuk mengirim chat.")
-    if st.button("↻ Muat ulang model", use_container_width=True):
+        st.warning(f"Isi {config['key_name']} di Streamlit Secrets.", icon="🔑")
+    st.caption(f"Gateway: {provider}")
+    st.divider()
+    st.markdown("**Pengaturan jawaban**")
+    temperature = st.slider("Kreativitas", 0.0, 2.0, float(st.session_state.temperature), 0.1)
+    st.session_state.temperature = temperature
+    max_tokens = st.select_slider(
+        "Panjang jawaban maksimum",
+        options=[512, 1024, 2048, 4096, 8192],
+        value=int(st.session_state.max_tokens),
+        format_func=lambda value: f"{value:,} token",
+    )
+    st.session_state.max_tokens = max_tokens
+    with st.expander("Instruksi AI (system prompt)"):
+        preset = st.selectbox("Template", list(PROMPT_PRESETS.keys()))
+        if st.button("Pakai template", use_container_width=True):
+            st.session_state.system_prompt = PROMPT_PRESETS[preset]
+        st.session_state.system_prompt = st.text_area(
+            "Instruksi khusus",
+            value=st.session_state.system_prompt,
+            height=150,
+            help="Instruksi ini berlaku untuk percakapan provider yang sedang dipilih.",
+        )
+    st.divider()
+    if st.button("↻ Muat ulang katalog model", use_container_width=True):
         load_bangunweb_models.clear()
         st.rerun()
 
-if "provider_chats" not in st.session_state:
-    st.session_state.provider_chats = {}
 messages = st.session_state.provider_chats.setdefault(provider, [])
-
 catalog = []
 catalog_error = None
-if base_url:
-    try:
-        with st.spinner("Memuat katalog model..."):
-            catalog = get_model_catalog(provider, base_url, api_key)
-    except Exception as exc:
-        catalog_error = str(exc)
+try:
+    with st.spinner("Menghubungkan katalog model..."):
+        catalog = get_model_catalog(provider, base_url, api_key)
+except Exception as exc:
+    catalog_error = str(exc)
 
-left, right = st.columns([3, 1])
-with left:
-    if catalog:
+st.markdown(
+    """
+<div class="hero">
+  <div class="eyebrow">YOUR PERSONAL AI WORKSPACE</div>
+  <h1>✦ MyUkoosAI</h1>
+  <p>Satu tempat untuk ngobrol, berkarya, belajar, dan membangun sesuatu bersama AI.</p>
+  <span class="pill">Multi-provider</span><span class="pill">Live streaming</span><span class="pill">Free model priority</span>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+model_options: dict[str, str] = {}
+if catalog:
+    if provider == "OpenRouter":
+        free_models = [item for item in catalog if item["id"].endswith(":free")]
+        paid_models = [item for item in catalog if not item["id"].endswith(":free")]
+        model_options["✨ Auto Free · openrouter/free"] = "openrouter/free"
+        model_options.update({
+            f"🆓 {item['name']} · {item['id']}": item["id"]
+            for item in sorted(free_models, key=lambda model: model["id"].lower())
+        })
+        model_options.update({
+            f"{item['name']} · {item['id']}": item["id"]
+            for item in sorted(paid_models, key=lambda model: model["id"].lower())
+        })
+    else:
+        model_options = {f"{item['name']} · {item['id']}": item["id"] for item in catalog}
+
+top_a, top_b, top_c = st.columns([1.25, 2.6, 1.15])
+with top_a:
+    st.metric("Provider aktif", provider)
+with top_b:
+    if model_options:
+        labels = list(model_options.keys())
+        default_index = 0
         if provider == "OpenRouter":
-            free_models = [item for item in catalog if item["id"].endswith(":free")]
-            paid_models = [item for item in catalog if not item["id"].endswith(":free")]
-            labels = {"✨ Auto Free · openrouter/free": "openrouter/free"}
-            labels.update({
-                f"🆓 {item['name']} · {item['id']}": item["id"]
-                for item in sorted(free_models, key=lambda model: model["id"].lower())
-            })
-            labels.update({
-                f"{item['name']} · {item['id']}": item["id"]
-                for item in sorted(paid_models, key=lambda model: model["id"].lower())
-            })
-            selected_label = st.selectbox("Model AI", list(labels.keys()), index=0)
-        else:
-            labels = {f"{item['name']} · {item['id']}": item["id"] for item in catalog}
-            selected_label = st.selectbox("Model AI", list(labels.keys()))
-        selected_model = labels[selected_label]
+            default_index = 0
+        selected_label = st.selectbox("Pilih model AI", labels, index=default_index)
+        selected_model = model_options[selected_label]
     else:
         selected_model = st.text_input(
             "ID model",
             value="bw-swift" if provider == "Bangunweb.com" else "openrouter/free",
             placeholder="Masukkan ID model",
         )
-with right:
+with top_c:
     st.metric("Model tersedia", len(catalog) if catalog else "—")
 
 if catalog_error:
-    st.info(f"Katalog model belum bisa dimuat: {catalog_error}. ID model tetap bisa diisi manual.")
-if catalog and provider == "Bangunweb.com":
-    info = next((item for item in catalog if item["id"] == selected_model), {})
-    metadata = []
-    if info.get("tier"):
-        metadata.append(f"Tier: {info['tier']}")
-    if info.get("context"):
-        metadata.append(f"Konteks: {info['context']:,} token")
-    if metadata:
-        st.caption(" · ".join(metadata))
+    st.info(f"Katalog belum bisa dimuat: {catalog_error}. Kamu masih bisa memasukkan ID model secara manual.")
+elif provider == "OpenRouter" and catalog:
+    st.caption("Model gratis ditampilkan lebih dahulu. Pilihan Auto Free menggunakan router gratis OpenRouter.")
+elif provider == "Bangunweb.com" and catalog:
+    selected_info = next((item for item in catalog if item["id"] == selected_model), {})
+    details = []
+    if selected_info.get("tier"):
+        details.append(f"Tier: {selected_info['tier']}")
+    if selected_info.get("context"):
+        details.append(f"Konteks: {selected_info['context']:,} token")
+    if details:
+        st.caption(" · ".join(details))
 
-for message in messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+chat_tab, prompt_tab, about_tab = st.tabs(["💬 Chat", "🧠 Instruksi AI", "ℹ️ Info"])
+with chat_tab:
+    chat_left, chat_right = st.columns([5, 1])
+    with chat_left:
+        st.markdown('<div class="section-title">Percakapan</div>', unsafe_allow_html=True)
+        st.caption(f"{provider} · {selected_model}")
+    with chat_right:
+        if st.button("＋ Chat baru", use_container_width=True):
+            st.session_state.provider_chats[provider] = []
+            st.rerun()
 
-prompt = st.chat_input("Tulis pesan untuk MyUkoosAI...")
-if prompt:
-    messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
-    with st.chat_message("assistant"):
-        if not api_key:
-            answer = f"API key {config['key_name']} belum diatur di Secrets."
-            st.error(answer)
-        elif not selected_model:
-            answer = "Isi atau pilih ID model terlebih dahulu."
-            st.warning(answer)
-        else:
-            try:
-                stream = chat_completion(provider, base_url, api_key, selected_model, messages)
-                answer = st.write_stream(
-                    chunk.choices[0].delta.content
-                    for chunk in stream
-                    if chunk.choices and chunk.choices[0].delta.content
-                )
-                answer = answer or "(Model mengembalikan jawaban kosong.)"
-            except Exception as exc:
-                answer = f"Permintaan gagal: {exc}"
+    if not messages:
+        st.markdown(
+            """
+<div style="text-align:center;padding:2.4rem 1rem 2rem;border:1px dashed #2d405c;border-radius:20px;background:rgba(16,27,45,.48);">
+  <div style="font-size:2.4rem;margin-bottom:.5rem;">✦</div>
+  <div style="font-size:1.18rem;font-weight:750;color:#eaf1ff;">Mulai sesuatu yang hebat</div>
+  <div style="color:#9eb0ca;margin-top:.35rem;">Tanyakan apa saja atau mulai ide baru bersama MyUkoosAI.</div>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+
+    for message in messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    prompt = st.chat_input("Kirim pesan ke MyUkoosAI...")
+    if prompt:
+        messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+        with st.chat_message("assistant"):
+            if not api_key:
+                answer = f"API key {config['key_name']} belum diatur di Streamlit Secrets."
                 st.error(answer)
-    messages.append({"role": "assistant", "content": answer})
+            elif not selected_model:
+                answer = "Pilih atau isi ID model terlebih dahulu."
+                st.warning(answer)
+            else:
+                try:
+                    request_messages = []
+                    if st.session_state.system_prompt.strip():
+                        request_messages.append({"role": "system", "content": st.session_state.system_prompt.strip()})
+                    request_messages.extend(messages)
+                    stream = chat_completion(
+                        provider,
+                        base_url,
+                        api_key,
+                        selected_model,
+                        request_messages,
+                        temperature,
+                        max_tokens,
+                    )
+                    answer = st.write_stream(
+                        chunk.choices[0].delta.content
+                        for chunk in stream
+                        if chunk.choices and chunk.choices[0].delta.content
+                    )
+                    answer = answer or "(Model mengembalikan jawaban kosong.)"
+                except Exception as exc:
+                    answer = f"Permintaan gagal: {exc}"
+                    st.error(answer)
+        messages.append({"role": "assistant", "content": answer})
+
+with prompt_tab:
+    st.markdown("### Atur karakter AI")
+    st.write("Instruksi ini akan dikirim sebagai system prompt pada setiap chat di provider yang sedang aktif.")
+    st.text_area(
+        "System prompt aktif",
+        key="prompt_tab_editor",
+        value=st.session_state.system_prompt,
+        height=190,
+        disabled=True,
+    )
+    st.caption("Ubah instruksi dan pilih template dari panel Pengaturan di sebelah kiri.")
+
+with about_tab:
+    st.markdown("### Tentang MyUkoosAI")
+    st.write("MyUkoosAI menyatukan beberapa gateway AI dalam satu antarmuka. API key tetap berada di Streamlit Secrets dan tidak ditampilkan di halaman.")
+    st.write("**Provider saat ini:** Bangunweb.com dan OpenRouter.")
+    st.write("**Privasi:** riwayat percakapan disimpan di session aplikasi selama sesi aktif.")
+    st.write("**OpenRouter:** opsi Auto Free diprioritaskan; model berbayar tetap hanya digunakan jika dipilih secara manual.")
 
 with st.sidebar:
+    st.divider()
+    st.markdown("**Percakapan**")
+    st.caption(f"{len(messages)} pesan pada {provider}")
     if messages:
         transcript = "\n\n".join(
             f"{'Kamu' if item['role'] == 'user' else 'MyUkoosAI'}: {item['content']}"
             for item in messages
         )
         st.download_button(
-            "Unduh percakapan (.txt)",
+            "⬇ Unduh percakapan (.txt)",
             transcript,
             file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}.txt",
             mime="text/plain",
             use_container_width=True,
         )
-        if st.button("Hapus percakapan provider ini", use_container_width=True):
+        if st.button("🗑 Hapus percakapan", use_container_width=True):
             st.session_state.provider_chats[provider] = []
             st.rerun()
+    st.caption("MyUkoosAI · made for curious minds")
