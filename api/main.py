@@ -12,6 +12,7 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_OLdO8RVYcJxNMuJMbj67gg_EGrSeQx7"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 app = FastAPI(title="MyUkoosAI API", description="Backend API for MyUkoosAI.", version="0.3.0")
 app.mount("/assets", StaticFiles(directory=FRONTEND_DIR), name="assets")
@@ -57,7 +58,7 @@ class KnowledgeSave(BaseModel):
 
 def supabase_config() -> tuple[str, str]:
     url = os.getenv("SUPABASE_URL", "https://tcksspgmdncervbrjgji.supabase.co").rstrip("/")
-    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or DEFAULT_SUPABASE_PUBLISHABLE_KEY
     if not key:
         raise HTTPException(status_code=503, detail="SUPABASE_PUBLISHABLE_KEY belum dikonfigurasi di server.")
     return url, key
@@ -151,7 +152,7 @@ def web_home() -> FileResponse:
 def public_config() -> dict:
     """Expose only browser-safe Supabase project settings, never provider secrets."""
     url = os.getenv("SUPABASE_URL", "https://tcksspgmdncervbrjgji.supabase.co").rstrip("/")
-    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or ""
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or DEFAULT_SUPABASE_PUBLISHABLE_KEY
     return {"supabase_url": url, "supabase_publishable_key": key, "auth_ready": bool(key)}
 
 
