@@ -13,6 +13,10 @@ TARGETS = {
     "deduplicate_models",
     "validate_cloud_chat_data",
     "format_provider_error",
+    "validate_personal_memory",
+    "validate_knowledge_documents",
+    "extract_document_text",
+    "retrieve_knowledge_context",
 }
 FUNCTIONS = [
     node for node in TREE.body
@@ -28,6 +32,10 @@ normalize_chat_title = NAMESPACE["normalize_chat_title"]
 deduplicate_models = NAMESPACE["deduplicate_models"]
 validate_cloud_chat_data = NAMESPACE["validate_cloud_chat_data"]
 format_provider_error = NAMESPACE["format_provider_error"]
+validate_personal_memory = NAMESPACE["validate_personal_memory"]
+validate_knowledge_documents = NAMESPACE["validate_knowledge_documents"]
+extract_document_text = NAMESPACE["extract_document_text"]
+retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
 
 
 def valid_data():
@@ -41,6 +49,38 @@ def valid_data():
         },
         "active_conversations": {"OpenRouter": "chat-1"},
     }
+
+
+class MemoryAndKnowledgeTests(unittest.TestCase):
+    def test_memory_normalizes_and_deduplicates(self):
+        self.assertEqual(
+            validate_personal_memory(["  suka   bahasa Indonesia ", "suka bahasa Indonesia"]),
+            ["suka bahasa Indonesia"],
+        )
+
+    def test_memory_rejects_oversized_note(self):
+        with self.assertRaises(ValueError):
+            validate_personal_memory(["x" * 501])
+
+    def test_knowledge_documents_rejects_total_over_limit(self):
+        with self.assertRaises(ValueError):
+            validate_knowledge_documents([
+                {"id": "a", "name": "a.txt", "content": "x" * 100000}
+                for _ in range(6)
+            ])
+
+    def test_extracts_utf8_text(self):
+        self.assertEqual(extract_document_text("notes.txt", b"  Halo dunia  "), "Halo dunia")
+
+    def test_rejects_unsupported_document(self):
+        with self.assertRaises(ValueError):
+            extract_document_text("file.exe", b"data")
+
+    def test_retrieves_relevant_document_passage(self):
+        docs = [{"id": "1", "name": "catatan.md", "content": "Kucing adalah hewan mamalia.\\n\\nMobil memakai bahan bakar."}]
+        result = retrieve_knowledge_context(docs, "informasi tentang kucing")
+        self.assertIn("Kucing adalah hewan mamalia", result)
+        self.assertNotIn("Mobil memakai bahan bakar", result)
 
 
 class ProviderErrorTests(unittest.TestCase):
