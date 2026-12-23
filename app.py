@@ -174,7 +174,7 @@ def chat_completion(
                 timeout=90,
                 max_retries=0,
                 default_headers=(
-                    {"HTTP-Referer": "https://myukoosai.streamlit.app", "X-Title": "MyUkoosAI"}
+                    {"HTTP-Referer": secret("APP_URL") or "https://myiamenakso.streamlit.app", "X-Title": "MyUkoosAI"}
                     if provider == "OpenRouter"
                     else None
                 ),
@@ -383,6 +383,8 @@ if "temperature" not in st.session_state:
     st.session_state.temperature = 0.7
 if "max_tokens" not in st.session_state:
     st.session_state.max_tokens = 2048
+if "context_window" not in st.session_state:
+    st.session_state.context_window = 20
 if "model_preferences" not in st.session_state:
     st.session_state.model_preferences = {}
 if "favorite_models" not in st.session_state:
@@ -420,6 +422,12 @@ if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_da
                         st.session_state[_key] = _cloud[_key]
                 if isinstance(_cloud.get("system_prompt"), str):
                     st.session_state.system_prompt = _cloud["system_prompt"]
+                if isinstance(_cloud.get("temperature"), (int, float)):
+                    st.session_state.temperature = max(0.0, min(2.0, float(_cloud["temperature"])))
+                if isinstance(_cloud.get("max_tokens"), int) and _cloud["max_tokens"] in (512, 1024, 2048, 4096, 8192):
+                    st.session_state.max_tokens = _cloud["max_tokens"]
+                if isinstance(_cloud.get("context_window"), int) and 4 <= _cloud["context_window"] <= 60:
+                    st.session_state.context_window = _cloud["context_window"]
             st.session_state.supabase_loaded_user = _user_id
         except Exception as _exc:
             st.error(f"Tidak bisa memuat data Supabase: {_exc}")
@@ -451,6 +459,13 @@ with st.sidebar:
         format_func=lambda value: f"{value:,} token",
     )
     st.session_state.max_tokens = max_tokens
+    context_window = st.slider(
+        "Jumlah pesan konteks",
+        min_value=4, max_value=60, step=4,
+        value=int(st.session_state.context_window),
+        help="Membatasi berapa pesan terbaru yang dikirim ke model agar chat panjang lebih hemat token.",
+    )
+    st.session_state.context_window = context_window
     with st.expander("Instruksi AI (system prompt)"):
         available_prompts = {**PROMPT_PRESETS, **st.session_state.custom_prompts}
         preset = st.selectbox("Template", list(available_prompts.keys()))
@@ -466,7 +481,7 @@ with st.sidebar:
         if st.button("Simpan template", key="save_custom_prompt", use_container_width=True):
             if custom_name.strip() and custom_body.strip():
                 st.session_state.custom_prompts[custom_name.strip()[:40]] = custom_body.strip()
-                st.success("Template tersimpan selama sesi aktif.")
+                st.success("Template tersimpan di akun jika Supabase aktif.")
                 st.rerun()
             else:
                 st.warning("Isi nama dan instruksi template terlebih dahulu.")
@@ -684,7 +699,12 @@ with chat_tab:
                     request_messages = []
                     if st.session_state.system_prompt.strip():
                         request_messages.append({"role": "system", "content": st.session_state.system_prompt.strip()})
-                    request_messages.extend(messages)
+                    request_messages.extend(messages[-st.session_state.context_window:])
+                    if len(messages) > st.session_state.context_window:
+                        st.caption(
+                            f"Konteks dibatasi ke {st.session_state.context_window} pesan terbaru "
+                            f"dari total {len(messages)} pesan di riwayat."
+                        )
                     stream = chat_completion(
                         provider,
                         base_url,
@@ -721,7 +741,7 @@ with about_tab:
     st.markdown("### Tentang MyUkoosAI")
     st.write("MyUkoosAI menyatukan beberapa gateway AI dalam satu antarmuka. API key tetap berada di Streamlit Secrets dan tidak ditampilkan di halaman.")
     st.write("**Provider saat ini:** Bangunweb.com dan OpenRouter.")
-    st.write("**Privasi:** riwayat percakapan disimpan di session aplikasi selama sesi aktif.")
+    st.write("**Privasi:** jika Supabase Auth aktif, riwayat chat dan preferensi disimpan per akun di Supabase. Tanpa Supabase, data hanya berada di sesi aplikasi.")
     st.write("**OpenRouter:** opsi Auto Free diprioritaskan; model berbayar tetap hanya digunakan jika dipilih secara manual.")
 
 with st.sidebar:
@@ -819,6 +839,9 @@ if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_da
             "favorite_models": st.session_state.favorite_models,
             "custom_prompts": st.session_state.custom_prompts,
             "system_prompt": st.session_state.system_prompt,
+            "temperature": st.session_state.temperature,
+            "max_tokens": st.session_state.max_tokens,
+            "context_window": st.session_state.context_window,
         }
         try:
             _headers = {
