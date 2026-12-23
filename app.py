@@ -372,8 +372,15 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
         st.info("Supabase belum terkonfigurasi? Tambahkan SUPABASE_URL dan SUPABASE_ANON_KEY di Streamlit Secrets.")
         st.stop()
     if st.button("Keluar dari akun Supabase", key="supabase_logout"):
-        st.session_state.pop("supabase_auth_data", None)
-        st.session_state.pop("supabase_loaded_user", None)
+        # Clear account-scoped data so a later login cannot inherit this user's
+        # in-memory chats or preferences when the next account has no cloud row.
+        for _key in (
+            "supabase_auth_data", "supabase_loaded_user",
+            "provider_conversations", "active_conversations", "provider_chats",
+            "model_preferences", "favorite_models", "custom_prompts",
+            "system_prompt", "temperature", "max_tokens", "context_window",
+        ):
+            st.session_state.pop(_key, None)
         st.rerun()
 
 
