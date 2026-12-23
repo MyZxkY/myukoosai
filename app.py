@@ -15,7 +15,7 @@ PROVIDERS = {
         "public_models": True,
     },
     "XemaruX.com": {
-        "base_url": None,
+        "base_url": "https://ai.xemarux.com/v1",
         "fallback_url": None,
         "key_name": "XEMARUX_API_KEY",
         "public_models": False,
@@ -122,15 +122,15 @@ with st.sidebar:
     config = PROVIDERS[provider]
     api_key = secret(config["key_name"])
     if provider == "XemaruX.com":
-        base_url = secret("XEMARUX_BASE_URL").rstrip("/")
-        st.caption("Base URL diambil dari Streamlit Secrets.")
+        base_url = secret("XEMARUX_BASE_URL", config["base_url"]).rstrip("/")
+        st.caption("API endpoint: https://ai.xemarux.com/v1")
     else:
         base_url = config["base_url"]
         st.caption("Katalog model Bangunweb dapat dibaca tanpa API key.")
     if not api_key:
         st.warning(f"Tambahkan {config['key_name']} di Streamlit Secrets untuk mengirim chat.")
     if not base_url:
-        st.warning("Tambahkan XEMARUX_BASE_URL sesuai alamat API resmi XemaruX.")
+        st.warning("Base URL XemaruX belum tersedia. Periksa konfigurasi aplikasi.")
     if st.button("↻ Muat ulang model", use_container_width=True):
         load_bangunweb_models.clear()
         st.rerun()
@@ -189,7 +189,7 @@ if prompt:
             answer = f"API key {config['key_name']} belum diatur di Secrets."
             st.error(answer)
         elif not base_url:
-            answer = "Base URL XemaruX belum diatur. Tambahkan XEMARUX_BASE_URL di Secrets."
+            answer = "Base URL XemaruX belum tersedia. Periksa konfigurasi aplikasi."
             st.error(answer)
         elif not selected_model:
             answer = "Isi atau pilih ID model terlebih dahulu."
