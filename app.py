@@ -125,7 +125,7 @@ with st.sidebar:
     if provider == "Bangunweb.com":
         st.caption("Katalog model Bangunweb dapat dibaca tanpa API key.")
     else:
-        st.caption("OpenRouter API · openrouter.ai")
+        st.caption("OpenRouter · Auto Free diprioritaskan agar otomatis memilih model gratis.")
     if not api_key:
         st.warning(f"Tambahkan {config['key_name']} di Streamlit Secrets untuk mengirim chat.")
     if st.button("↻ Muat ulang model", use_container_width=True):
@@ -148,13 +148,27 @@ if base_url:
 left, right = st.columns([3, 1])
 with left:
     if catalog:
-        labels = {f"{item['name']} · {item['id']}": item["id"] for item in catalog}
-        selected_label = st.selectbox("Model AI", list(labels.keys()))
+        if provider == "OpenRouter":
+            free_models = [item for item in catalog if item["id"].endswith(":free")]
+            paid_models = [item for item in catalog if not item["id"].endswith(":free")]
+            labels = {"✨ Auto Free · openrouter/free": "openrouter/free"}
+            labels.update({
+                f"🆓 {item['name']} · {item['id']}": item["id"]
+                for item in sorted(free_models, key=lambda model: model["id"].lower())
+            })
+            labels.update({
+                f"{item['name']} · {item['id']}": item["id"]
+                for item in sorted(paid_models, key=lambda model: model["id"].lower())
+            })
+            selected_label = st.selectbox("Model AI", list(labels.keys()), index=0)
+        else:
+            labels = {f"{item['name']} · {item['id']}": item["id"] for item in catalog}
+            selected_label = st.selectbox("Model AI", list(labels.keys()))
         selected_model = labels[selected_label]
     else:
         selected_model = st.text_input(
             "ID model",
-            value="bw-swift" if provider == "Bangunweb.com" else "openai/gpt-4o-mini",
+            value="bw-swift" if provider == "Bangunweb.com" else "openrouter/free",
             placeholder="Masukkan ID model",
         )
 with right:
