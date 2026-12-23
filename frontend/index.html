@@ -33,6 +33,16 @@
         <div class="crumb">Workspace <span>/</span> <strong id="page-title">Chat AI</strong></div>
         <div class="top-actions"><span class="model-chip">✦ MyUkoosAI</span><span id="user-email" class="user-email"></span><button class="avatar" id="auth-action" type="button" aria-label="Login">U</button></div>
       </header>
+      <section class="knowledge-panel" id="knowledge-panel" hidden>
+        <div class="knowledge-heading"><div><p class="eyebrow">PERSONAL CONTEXT</p><h2>Knowledge Base</h2><p>Tambahkan catatan .txt, .md, .csv, atau .json. Pilih dokumen untuk dipakai sebagai konteks chat.</p></div><button class="knowledge-close" id="knowledge-close" type="button">Kembali ke chat</button></div>
+        <form id="knowledge-form" class="knowledge-form">
+          <input id="knowledge-title" type="text" maxlength="160" placeholder="Nama dokumen (opsional)">
+          <input id="knowledge-file" type="file" accept=".txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json" required>
+          <button class="auth-submit" type="submit">＋ Tambahkan dokumen</button>
+        </form>
+        <p id="knowledge-feedback" class="auth-feedback" role="status"></p>
+        <div id="knowledge-list" class="knowledge-list"></div>
+      </section>
       <section class="chat-area">
         <div class="welcome" id="welcome">
           <div class="welcome-icon">✦</div>
@@ -76,7 +86,5 @@
       <p class="auth-footnote">Autentikasi dikelola oleh Supabase. Jangan bagikan password kepada siapa pun.</p>
     </div>
   </section>
-  <script>
-  </script>
 </body>
 </html>
