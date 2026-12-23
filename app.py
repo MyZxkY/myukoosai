@@ -814,9 +814,15 @@ with chat_tab:
             st.session_state.active_conversations[provider] = chat_labels[chosen_label]
             st.rerun()
     with st.expander("Kelola chat ini"):
-        renamed = st.text_input("Nama percakapan", value=active_conversation["title"], key=f"rename_{provider}_{active_conversation['id']}")
+        renamed = st.text_input(
+            "Nama percakapan",
+            value=active_conversation["title"][:60],
+            max_chars=60,
+            key=f"rename_{provider}_{active_conversation['id']}",
+            help="Maksimal 60 karakter.",
+        )
         if st.button("Simpan nama", key=f"save_name_{provider}_{active_conversation['id']}"):
-            active_conversation["title"] = renamed.strip() or "Percakapan"
+            active_conversation["title"] = renamed.strip()[:60] or "Percakapan"
             st.rerun()
         pin_label = "★ Lepas pin" if active_conversation.get("pinned") else "☆ Pin percakapan"
         if st.button(pin_label, key=f"pin_chat_{provider}_{active_conversation['id']}"):
