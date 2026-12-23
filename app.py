@@ -1,4 +1,5 @@
 import os
+import uuid
 from typing import Any
 
 import requests
@@ -186,8 +187,15 @@ hr { border-color:#22324a; }
     unsafe_allow_html=True,
 )
 
-if "provider_chats" not in st.session_state:
-    st.session_state.provider_chats = {}
+if "provider_conversations" not in st.session_state:
+    st.session_state.provider_conversations = {}
+if "active_conversations" not in st.session_state:
+    st.session_state.active_conversations = {}
+if "provider_chats" in st.session_state:
+    for old_provider, old_messages in st.session_state.provider_chats.items():
+        if old_provider not in st.session_state.provider_conversations:
+            st.session_state.provider_conversations[old_provider] = [{"id": str(uuid.uuid4()), "title": "Percakapan lama", "messages": old_messages}]
+            st.session_state.active_conversations[old_provider] = st.session_state.provider_conversations[old_provider][0]["id"]
 if "system_prompt" not in st.session_state:
     st.session_state.system_prompt = PROMPT_PRESETS["Asisten umum"]
 if "temperature" not in st.session_state:
@@ -235,7 +243,15 @@ with st.sidebar:
         load_bangunweb_models.clear()
         st.rerun()
 
-messages = st.session_state.provider_chats.setdefault(provider, [])
+conversations = st.session_state.provider_conversations.setdefault(provider, [])
+if not conversations:
+    conversations.append({"id": str(uuid.uuid4()), "title": "Chat baru", "messages": []})
+active_id = st.session_state.active_conversations.get(provider)
+active_conversation = next((item for item in conversations if item["id"] == active_id), None)
+if active_conversation is None:
+    active_conversation = conversations[-1]
+    st.session_state.active_conversations[provider] = active_conversation["id"]
+messages = active_conversation["messages"]
 catalog = []
 catalog_error = None
 try:
@@ -315,7 +331,28 @@ with chat_tab:
         st.caption(f"{provider} · {selected_model}")
     with chat_right:
         if st.button("＋ Chat baru", use_container_width=True):
-            st.session_state.provider_chats[provider] = []
+            new_chat = {"id": str(uuid.uuid4()), "title": "Chat baru", "messages": []}
+            conversations.append(new_chat)
+            st.session_state.active_conversations[provider] = new_chat["id"]
+            st.rerun()
+
+    if len(conversations) > 1:
+        chat_labels = {f"{item['title']} · {len(item['messages'])} pesan": item["id"] for item in conversations}
+        current_label = next((label for label, chat_id in chat_labels.items() if chat_id == active_conversation["id"]), list(chat_labels)[-1])
+        chosen_label = st.selectbox("Riwayat chat", list(chat_labels), index=list(chat_labels).index(current_label))
+        if chat_labels[chosen_label] != active_conversation["id"]:
+            st.session_state.active_conversations[provider] = chat_labels[chosen_label]
+            st.rerun()
+    with st.expander("Kelola chat ini"):
+        renamed = st.text_input("Nama percakapan", value=active_conversation["title"], key=f"rename_{provider}_{active_conversation['id']}")
+        if st.button("Simpan nama", key=f"save_name_{provider}_{active_conversation['id']}"):
+            active_conversation["title"] = renamed.strip() or "Percakapan"
+            st.rerun()
+        if st.button("Hapus chat ini", key=f"delete_chat_{provider}_{active_conversation['id']}"):
+            conversations.remove(active_conversation)
+            if not conversations:
+                conversations.append({"id": str(uuid.uuid4()), "title": "Chat baru", "messages": []})
+            st.session_state.active_conversations[provider] = conversations[-1]["id"]
             st.rerun()
 
     search_query = st.text_input(
@@ -348,9 +385,20 @@ with chat_tab:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
+    if messages and messages[-1]["role"] == "assistant":
+        if st.button("↻ Buat ulang jawaban terakhir", key=f"regenerate_{provider}_{active_conversation['id']}"):
+            st.session_state.regenerate_chat_id = active_conversation["id"]
+            st.rerun()
     prompt = st.chat_input("Kirim pesan ke MyUkoosAI...")
+    regenerate = st.session_state.get("regenerate_chat_id") == active_conversation["id"]
+    if regenerate:
+        st.session_state.pop("regenerate_chat_id", None)
+        if messages and messages[-1]["role"] == "assistant":
+            messages.pop()
+        prompt = messages[-1]["content"] if messages and messages[-1]["role"] == "user" else None
     if prompt:
-        messages.append({"role": "user", "content": prompt})
+        if not regenerate:
+            messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
             st.markdown(prompt)
         with st.chat_message("assistant"):
@@ -408,7 +456,7 @@ with about_tab:
 with st.sidebar:
     st.divider()
     st.markdown("**Percakapan**")
-    st.caption(f"{len(messages)} pesan pada {provider}")
+    st.caption(f"{len(messages)} pesan · {len(conversations)} percakapan pada {provider}")
     if messages:
         transcript = "\n\n".join(
             f"{'Kamu' if item['role'] == 'user' else 'MyUkoosAI'}: {item['content']}"
@@ -426,6 +474,13 @@ with st.sidebar:
             for item in messages
         )
         st.download_button(
+            "⬇ Ekspor JSON (chat)",
+            __import__("json").dumps({"provider": provider, "model": selected_model, "messages": messages}, ensure_ascii=False, indent=2),
+            file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}-chat.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+        st.download_button(
             "⬇ Unduh sebagai Markdown",
             markdown_transcript,
             file_name=f"myukoosai-chat-{provider.lower().replace('.', '').replace(' ', '-')}.md",
@@ -433,6 +488,6 @@ with st.sidebar:
             use_container_width=True,
         )
         if st.button("🗑 Hapus percakapan", use_container_width=True):
-            st.session_state.provider_chats[provider] = []
+            active_conversation["messages"] = []
             st.rerun()
     st.caption("MyUkoosAI · made for curious minds")
