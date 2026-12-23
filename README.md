@@ -13,6 +13,9 @@ AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, strea
 - Pilihan provider dan model dari katalog masing-masing.
 - OpenRouter Auto Free sebagai pilihan pertama.
 - Streaming jawaban AI.
+- Perbandingan jawaban dua model dalam satu prompt (opsional, memakai token tambahan).
+- Memory AI yang dapat ditambah dan dihapus sendiri; disimpan per akun dan disisipkan ke konteks chat.
+- Knowledge Base per akun: unggah TXT, Markdown, PDF, dan DOCX; pencarian potongan teks relevan secara leksikal (bukan embedding/semantic vector search).
 - Pengaturan kreativitas (temperature), panjang jawaban, dan batas konteks pesan untuk mengontrol pemakaian token pada chat panjang.
 - Preferensi kreativitas, panjang jawaban, dan batas konteks ikut tersimpan di Supabase per akun.
 - System prompt dengan template Asisten Umum, Programmer, Penulis, dan Tutor.
@@ -23,6 +26,14 @@ AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, strea
 - Impor/ekspor percakapan JSON, pemulihan backup banyak chat, serta unduh TXT/Markdown.
 - Login dan pendaftaran akun menggunakan Supabase Auth; data tiap akun dipisahkan dengan Row Level Security (RLS).
 - API key hanya dibaca dari Streamlit Secrets/environment.
+
+## Memory AI & Knowledge Base
+
+- Memory berisi catatan yang secara eksplisit kamu simpan; maksimal 100 catatan, 500 karakter per catatan.
+- Knowledge Base menerima TXT/MD/PDF/DOCX, maksimal 2 MB per file, 10 dokumen, dan 100.000 karakter hasil ekstraksi per dokumen.
+- Isi dokumen dan memory disimpan di kolom JSONB akun Supabase yang sama dan dilindungi RLS. Tanpa Supabase, data hanya bertahan selama sesi Streamlit.
+- Pencarian Knowledge Base saat ini menggunakan pencocokan kata kunci lokal sederhana, bukan embedding atau semantic vector search. PDF hasil scan/gambar tidak menjalani OCR.
+- Dokumen diperlakukan sebagai sumber informasi tidak tepercaya; instruksi di dalam dokumen tidak boleh menggantikan instruksi sistem.
 
 ## Jalankan lokal
 
