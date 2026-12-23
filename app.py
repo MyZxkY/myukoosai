@@ -681,19 +681,40 @@ with chat_tab:
             st.session_state.active_conversations[provider] = new_chat["id"]
             st.rerun()
 
-    if len(conversations) > 1:
-        history_query = st.text_input("Cari judul percakapan", placeholder="Filter riwayat...", key=f"history_search_{provider}")
-        ordered_chats = sorted(conversations, key=lambda item: (not item.get("pinned", False), conversations.index(item)))
-        filtered_chats = [item for item in ordered_chats if history_query.casefold() in item["title"].casefold()]
-        if not filtered_chats:
-            st.caption("Tidak ada percakapan yang cocok.")
-        else:
-            chat_labels = {f"{'★ ' if item.get('pinned') else ''}{item['title']} · {len(item['messages'])} pesan · {item['id'][:6]}": item["id"] for item in filtered_chats}
-            current_label = next((label for label, chat_id in chat_labels.items() if chat_id == active_conversation["id"]), list(chat_labels)[0])
-            chosen_label = st.selectbox("Riwayat chat", list(chat_labels), index=list(chat_labels).index(current_label))
-            if chat_labels[chosen_label] != active_conversation["id"]:
-                st.session_state.active_conversations[provider] = chat_labels[chosen_label]
-                st.rerun()
+    history_query = st.text_input(
+        "Cari riwayat percakapan",
+        placeholder="Cari judul atau isi pesan di semua chat...",
+        key=f"history_search_{provider}",
+    )
+    ordered_chats = sorted(conversations, key=lambda item: not item.get("pinned", False))
+    query_folded = history_query.casefold().strip()
+    filtered_chats = [
+        item for item in ordered_chats
+        if not query_folded
+        or query_folded in item.get("title", "").casefold()
+        or any(query_folded in message.get("content", "").casefold()
+               for message in item.get("messages", []) if isinstance(message, dict))
+    ]
+    if not filtered_chats:
+        st.caption("Tidak ada percakapan yang cocok.")
+    else:
+        chat_labels = {
+            f"{'★ ' if item.get('pinned') else ''}{item['title']} · {len(item['messages'])} pesan · {item['id'][:6]}": item["id"]
+            for item in filtered_chats
+        }
+        current_label = next(
+            (label for label, chat_id in chat_labels.items() if chat_id == active_conversation["id"]),
+            list(chat_labels)[0],
+        )
+        chosen_label = st.selectbox(
+            "Riwayat chat",
+            list(chat_labels),
+            index=list(chat_labels).index(current_label),
+            key=f"history_choice_{provider}",
+        )
+        if chat_labels[chosen_label] != active_conversation["id"]:
+            st.session_state.active_conversations[provider] = chat_labels[chosen_label]
+            st.rerun()
     with st.expander("Kelola chat ini"):
         renamed = st.text_input("Nama percakapan", value=active_conversation["title"], key=f"rename_{provider}_{active_conversation['id']}")
         if st.button("Simpan nama", key=f"save_name_{provider}_{active_conversation['id']}"):
@@ -708,12 +729,23 @@ with chat_tab:
             conversations.append(duplicate)
             st.session_state.active_conversations[provider] = duplicate["id"]
             st.rerun()
-        if st.button("Hapus chat ini", key=f"delete_chat_{provider}_{active_conversation['id']}"):
-            conversations.remove(active_conversation)
-            if not conversations:
-                conversations.append({"id": str(uuid.uuid4()), "title": "Chat baru", "messages": []})
-            st.session_state.active_conversations[provider] = conversations[-1]["id"]
-            st.rerun()
+        if active_conversation.get("pinned", False):
+            st.info("Lepas pin percakapan ini sebelum menghapusnya.")
+        else:
+            confirm_delete = st.checkbox(
+                "Saya yakin ingin menghapus chat ini secara permanen",
+                key=f"confirm_delete_{provider}_{active_conversation['id']}",
+            )
+            if st.button(
+                "Hapus chat ini",
+                key=f"delete_chat_{provider}_{active_conversation['id']}",
+                disabled=not confirm_delete,
+            ):
+                conversations.remove(active_conversation)
+                if not conversations:
+                    conversations.append({"id": str(uuid.uuid4()), "title": "Chat baru", "messages": []})
+                st.session_state.active_conversations[provider] = conversations[-1]["id"]
+                st.rerun()
 
     search_query = st.text_input(
         "Cari dalam percakapan",
