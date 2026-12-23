@@ -864,6 +864,29 @@ elif provider == "Bangunweb.com" and catalog:
     if details:
         st.caption(" · ".join(details))
 
+# Optional side-by-side model evaluation. Disabled by default to avoid extra API usage.
+compare_enabled = False
+compare_model = ""
+if len(model_options) > 1:
+    compare_enabled = st.checkbox(
+        "⚖️ Bandingkan jawaban dengan model kedua",
+        value=False,
+        help="Mengirim prompt yang sama ke model kedua. Ini memakai request/token tambahan.",
+        key=f"compare_enabled_{provider}",
+    )
+    if compare_enabled:
+        comparison_options = {
+            label: model_id for label, model_id in model_options.items()
+            if model_id != selected_model
+        }
+        if comparison_options:
+            compare_label = st.selectbox(
+                "Model pembanding",
+                list(comparison_options.keys()),
+                key=f"compare_model_{provider}_{selected_model}",
+            )
+            compare_model = comparison_options[compare_label]
+
 chat_tab, prompt_tab, about_tab = st.tabs(["💬 Chat", "🧠 Instruksi AI", "ℹ️ Info"])
 with chat_tab:
     chat_left, chat_right = st.columns([5, 1])
@@ -1030,6 +1053,24 @@ with chat_tab:
                         if chunk.choices and chunk.choices[0].delta.content
                     )
                     answer = answer or "(Model mengembalikan jawaban kosong.)"
+                    if compare_enabled and compare_model:
+                        st.markdown(f"**Jawaban pembanding · {compare_model}**")
+                        compare_stream = chat_completion(
+                            provider,
+                            base_url,
+                            api_key,
+                            compare_model,
+                            request_messages,
+                            temperature,
+                            max_tokens,
+                        )
+                        compare_answer = st.write_stream(
+                            chunk.choices[0].delta.content
+                            for chunk in compare_stream
+                            if chunk.choices and chunk.choices[0].delta.content
+                        )
+                        compare_answer = compare_answer or "(Model pembanding mengembalikan jawaban kosong.)"
+                        answer += f"\\n\\n---\\n\\n**Jawaban pembanding · {compare_model}**\\n\\n{compare_answer}"
                 except Exception as exc:
                     answer = f"Permintaan gagal: {exc}"
                     st.error(answer)
