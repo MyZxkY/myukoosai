@@ -43,6 +43,13 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.headers["x-frame-options"], "DENY")
         self.assertIn("frame-ancestors 'none'", response.headers["content-security-policy"])
 
+    def test_public_config_exposes_only_publishable_key(self):
+        response = client.get("/api/config")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["auth_ready"])
+        self.assertTrue(response.json()["supabase_publishable_key"].startswith("sb_publishable_"))
+        self.assertNotIn("service_role", response.json())
+
     def test_chat_rejects_missing_session(self):
         response = client.post("/api/chat", json={
             "messages": [{"role": "user", "content": "Halo"}]
@@ -70,6 +77,25 @@ class ApiTests(unittest.TestCase):
             headers={"Authorization": "Bearer test"},
         )
         self.assertEqual(response.status_code, 422)
+
+    def test_chat_uses_selected_knowledge_context(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[{
+            "title": "Catatan", "content": "Fakta khusus untuk konteks"
+        }]) as rest, patch("api.main.create_ai_reply", return_value={
+            "role": "assistant", "content": "Jawaban"
+        }) as ai:
+            response = client.post(
+                "/api/chat",
+                json={
+                    "messages": [{"role": "user", "content": "Jelaskan"}],
+                    "knowledge_ids": ["11111111-1111-4111-8111-111111111111"],
+                },
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Fakta khusus untuk konteks", ai.call_args.args[0][0].content)
+        self.assertEqual(rest.call_args.args[1], "myukoosai_web_knowledge")
 
     def test_conversation_list_uses_user_token(self):
         self.authenticated()
