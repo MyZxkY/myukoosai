@@ -4,12 +4,15 @@ import os
 import secrets
 import time
 import uuid
+from datetime import datetime, timedelta
 from urllib.parse import urlencode, urlsplit
 from typing import Any
 
 import requests
 import streamlit as st
+from cryptography.fernet import Fernet, InvalidToken
 from openai import OpenAI
+from streamlit_cookies_controller import CookieController
 
 st.set_page_config(page_title="MyUkoosAI", page_icon="✦", layout="wide")
 
@@ -94,6 +97,68 @@ def refresh_supabase_session(base_url: str, anon_key: str, auth: dict) -> dict:
     if not refreshed.get("access_token") or not refreshed.get("refresh_token"):
         raise ValueError("Respons refresh Supabase tidak lengkap.")
     return store_supabase_auth(refreshed)
+
+
+AUTH_COOKIE_NAME = "myukoosai_remember"
+AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30
+auth_cookie_controller = CookieController(key="myukoosai_auth_cookies")
+
+
+def auth_cookie_cipher():
+    # Prefer a dedicated secret; private provider API keys are a stable fallback
+    # so existing deployments can enable remember-me without another setup step.
+    root_secret = (
+        secret("AUTH_COOKIE_SECRET")
+        or secret("BANGUNWEB_API_KEY")
+        or secret("OPENROUTER_API_KEY")
+    )
+    if not root_secret:
+        return None
+    key = __import__("base64").urlsafe_b64encode(
+        hashlib.sha256(("MyUkoosAI remember-me v1:" + root_secret).encode("utf-8")).digest()
+    )
+    return Fernet(key)
+
+
+def persist_auth_cookie(auth: dict) -> bool:
+    cipher = auth_cookie_cipher()
+    refresh_token = auth.get("refresh_token")
+    if cipher is None or not isinstance(refresh_token, str) or not refresh_token:
+        return False
+    encrypted = cipher.encrypt(json.dumps({"refresh_token": refresh_token}).encode("utf-8")).decode("ascii")
+    auth_cookie_controller.set(
+        AUTH_COOKIE_NAME,
+        encrypted,
+        path="/",
+        expires=datetime.now() + timedelta(seconds=AUTH_COOKIE_MAX_AGE),
+        max_age=AUTH_COOKIE_MAX_AGE,
+        secure=True,
+        same_site="lax",
+    )
+    return True
+
+
+def restore_auth_cookie(base_url: str, anon_key: str) -> dict | None:
+    cipher = auth_cookie_cipher()
+    encrypted = auth_cookie_controller.get(AUTH_COOKIE_NAME)
+    if cipher is None or not isinstance(encrypted, str) or not encrypted:
+        return None
+    try:
+        payload = json.loads(cipher.decrypt(encrypted.encode("ascii")).decode("utf-8"))
+        refresh_token = payload.get("refresh_token") if isinstance(payload, dict) else None
+        if not isinstance(refresh_token, str) or not refresh_token:
+            raise ValueError("Cookie login tidak valid.")
+        restored = refresh_supabase_session(base_url, anon_key, {"refresh_token": refresh_token})
+        if not isinstance(restored.get("user"), dict) or not restored["user"].get("id"):
+            raise ValueError("Data akun dari Supabase tidak lengkap.")
+        persist_auth_cookie(restored)
+        return restored
+    except (InvalidToken, ValueError, TypeError, json.JSONDecodeError):
+        try:
+            auth_cookie_controller.remove(AUTH_COOKIE_NAME, path="/", secure=True, same_site="lax")
+        except Exception:
+            pass
+        return None
 
 
 
@@ -323,8 +388,16 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
     if "supabase_auth_data" not in st.session_state:
         st.session_state.supabase_auth_data = None
 
-    # Complete Google OAuth PKCE callback before rendering the login form.
+    # Restore the Supabase session from an encrypted, secure browser cookie.
+    # OAuth callbacks take precedence so an intentional account switch is honored.
     _oauth_code = st.query_params.get("code")
+    if not st.session_state.supabase_auth_data and not _oauth_code:
+        try:
+            st.session_state.supabase_auth_data = restore_auth_cookie(
+                SUPABASE_URL, SUPABASE_ANON_KEY
+            )
+        except requests.RequestException:
+            st.warning("Sesi tersimpan belum bisa dipulihkan karena koneksi Supabase bermasalah. Coba refresh lagi.")
     if _oauth_code and not st.session_state.get("supabase_auth_data"):
         # Streamlit may create a fresh session after the external Google redirect.
         # Recover the PKCE verifier from the one-time callback query parameter.
@@ -342,6 +415,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                         SUPABASE_URL, SUPABASE_ANON_KEY, _oauth_code, _verifier
                     )
                 )
+                persist_auth_cookie(st.session_state.supabase_auth_data)
                 st.session_state.pop("google_pkce_verifier", None)
                 st.query_params.clear()
                 st.rerun()
@@ -407,6 +481,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                 try:
                     auth = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "token?grant_type=password", {"email": login_email.strip(), "password": login_password})
                     st.session_state.supabase_auth_data = store_supabase_auth(auth)
+                    persist_auth_cookie(st.session_state.supabase_auth_data)
                     st.rerun()
                 except Exception as exc:
                     st.error(f"Gagal masuk: {exc}")
@@ -420,6 +495,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                     result = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "signup", {"email": signup_email.strip(), "password": signup_password})
                     if result.get("access_token"):
                         st.session_state.supabase_auth_data = store_supabase_auth(result)
+                        persist_auth_cookie(st.session_state.supabase_auth_data)
                         st.rerun()
                     else:
                         st.success("Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.")
@@ -436,6 +512,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             st.session_state.supabase_auth_data = refresh_supabase_session(
                 SUPABASE_URL, SUPABASE_ANON_KEY, _current_auth
             )
+            persist_auth_cookie(st.session_state.supabase_auth_data)
         except Exception as _refresh_exc:
             # Keep the logout control available so the user can recover
             # manually instead of trapping the app behind st.stop().
@@ -443,6 +520,10 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             st.caption(f"Detail: {_refresh_exc}")
 
     if st.button("Keluar dari akun Supabase", key="supabase_logout"):
+        try:
+            auth_cookie_controller.remove(AUTH_COOKIE_NAME, path="/", secure=True, same_site="lax")
+        except Exception:
+            pass
         # Clear account-scoped data so a later login cannot inherit this user's
         # in-memory chats or preferences when the next account has no cloud row.
         for _key in (
