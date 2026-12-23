@@ -293,7 +293,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
         st.caption("Masuk atau buat akun untuk menyimpan riwayat chat secara permanen di Supabase.")
         # OAuth must return to the public Streamlit deployment, never a local
         # development host. APP_URL is the explicit production override.
-        _app_url = secret("APP_URL")
+        _app_url = secret("APP_URL") or "https://myukoosaii.streamlit.app"
         if not _app_url:
             try:
                 _app_url = st.context.url.split("?")[0].split("#")[0]
