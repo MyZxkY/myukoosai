@@ -96,6 +96,38 @@ def refresh_supabase_session(base_url: str, anon_key: str, auth: dict) -> dict:
     return store_supabase_auth(refreshed)
 
 
+
+def validate_cloud_chat_data(data: dict) -> dict:
+    """Reject malformed cloud chat data before it can replace a healthy local session."""
+    if not isinstance(data, dict):
+        raise ValueError("Format data akun Supabase tidak valid.")
+    conversations = data.get("provider_conversations", {})
+    active = data.get("active_conversations", {})
+    if not isinstance(conversations, dict) or not isinstance(active, dict):
+        raise ValueError("Struktur riwayat chat Supabase tidak valid.")
+    for provider, chats in conversations.items():
+        if not isinstance(provider, str) or not isinstance(chats, list):
+            raise ValueError("Daftar percakapan Supabase tidak valid.")
+        for chat in chats:
+            if not isinstance(chat, dict):
+                raise ValueError("Ada percakapan Supabase yang rusak.")
+            if not isinstance(chat.get("id"), str) or not isinstance(chat.get("title"), str):
+                raise ValueError("Identitas percakapan Supabase tidak valid.")
+            messages = chat.get("messages")
+            if not isinstance(messages, list):
+                raise ValueError("Isi percakapan Supabase tidak valid.")
+            for message in messages:
+                if (
+                    not isinstance(message, dict)
+                    or message.get("role") not in ("user", "assistant")
+                    or not isinstance(message.get("content"), str)
+                ):
+                    raise ValueError("Ada pesan chat Supabase dengan format tidak valid.")
+    if any(not isinstance(provider, str) or not isinstance(chat_id, str) for provider, chat_id in active.items()):
+        raise ValueError("Pilihan percakapan aktif Supabase tidak valid.")
+    return data
+
+
 def supabase_table_url(base_url: str) -> str:
     return f"{base_url.rstrip('/')}/rest/v1/myukoosai_user_data"
 
@@ -458,11 +490,9 @@ if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_da
             _response.raise_for_status()
             _rows = _response.json()
             if _rows:
-                _cloud = _rows[0].get("data") or {}
-                if isinstance(_cloud.get("provider_conversations"), dict):
-                    st.session_state.provider_conversations = _cloud["provider_conversations"]
-                if isinstance(_cloud.get("active_conversations"), dict):
-                    st.session_state.active_conversations = _cloud["active_conversations"]
+                _cloud = validate_cloud_chat_data(_rows[0].get("data") or {})
+                st.session_state.provider_conversations = _cloud.get("provider_conversations", {})
+                st.session_state.active_conversations = _cloud.get("active_conversations", {})
                 for _key in ("model_preferences", "favorite_models", "custom_prompts"):
                     if isinstance(_cloud.get(_key), dict):
                         st.session_state[_key] = _cloud[_key]
