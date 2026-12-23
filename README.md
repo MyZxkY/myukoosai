@@ -1,22 +1,23 @@
 # MyUkoosAI
 
-Multi-provider AI chat berbasis Streamlit. Pilih provider terlebih dahulu, lalu pilih model dari katalog provider tersebut.
+AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, streaming chat, pengaturan perilaku AI, dan prioritas model gratis OpenRouter.
 
 ## Provider
 
-- **Bangunweb.com** — OpenAI-compatible API: `https://router.bangunweb.com/v1`. Katalog model publik dimuat otomatis dari `GET /v1/models`; tersedia fallback gateway `https://router-cf.bangunweb.com/v1` untuk permintaan chat.
-- **OpenRouter** — API: `https://openrouter.ai/api/v1`. Katalog model dimuat dari endpoint `/models` menggunakan API key OpenRouter. Pilih model dari daftar yang tersedia atau masukkan ID model secara manual.
+- **Bangunweb.com** — OpenAI-compatible API: `https://router.bangunweb.com/v1`; katalog publik dimuat otomatis dan tersedia fallback gateway.
+- **OpenRouter** — API: `https://openrouter.ai/api/v1`; katalog model dimuat melalui API. Pilihan **Auto Free** menggunakan `openrouter/free` dan model gratis ditampilkan lebih dahulu.
 
 ## Fitur
 
-- Pilihan provider dan model terpisah.
-- Katalog model Bangunweb dan OpenRouter.
-- Input ID model manual jika katalog provider tidak dapat dimuat.
+- Antarmuka gelap responsif dengan workspace berbasis tab.
+- Pilihan provider dan model dari katalog masing-masing.
+- OpenRouter Auto Free sebagai pilihan pertama.
 - Streaming jawaban AI.
-- Riwayat percakapan terpisah untuk setiap provider.
-- Unduh percakapan sebagai file TXT.
-- Tombol muat ulang katalog dan hapus percakapan.
-- API key disimpan di Streamlit Secrets/environment, tidak ditanam di frontend atau repository.
+- Pengaturan kreativitas (temperature) dan panjang jawaban.
+- System prompt dengan template Asisten Umum, Programmer, Penulis, dan Tutor.
+- Riwayat percakapan terpisah per provider selama sesi aktif.
+- Unduh percakapan TXT, chat baru, dan hapus percakapan.
+- API key hanya dibaca dari Streamlit Secrets/environment.
 
 ## Jalankan lokal
 
@@ -34,7 +35,7 @@ BANGUNWEB_API_KEY = "..."
 OPENROUTER_API_KEY = "..."
 ```
 
-Jangan commit file `.streamlit/secrets.toml` atau membagikan API key. File contoh tersedia di `.streamlit/secrets.toml.example`.
+Jangan commit API key atau file `.streamlit/secrets.toml` ke repository.
 
 ## Deploy
 
