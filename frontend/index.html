@@ -7,6 +7,8 @@
   <meta name="description" content="MyUkoosAI — ruang kerja AI pribadi.">
   <title>MyUkoosAI</title>
   <link rel="stylesheet" href="/assets/web.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.min.js" defer></script>
+  <script src="/assets/web.js" defer></script>
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -16,14 +18,21 @@
       <button class="new-chat" id="new-chat" type="button"><span>＋</span> Percakapan baru</button>
       <div class="side-label">RUANG KERJA</div>
       <nav class="nav-list" aria-label="Navigasi utama">
-        <a class="nav-item active" href="#"><span>◈</span> Chat AI</a>
-        <a class="nav-item" href="#riwayat"><span>◷</span> Riwayat</a>
-        <a class="nav-item" href="#knowledge"><span>▤</span> Knowledge base</a>
+        <button class="nav-item active" id="nav-chat" type="button"><span>◈</span> Chat AI</button>
+        <button class="nav-item" id="nav-history" type="button"><span>◷</span> Riwayat</button>
+        <button class="nav-item" id="nav-knowledge" type="button"><span>▤</span> Knowledge base</button>
       </nav>
+      <div class="history-panel" id="history-panel">
+        <div class="side-label">RIWAYAT TERBARU</div>
+        <div id="history-list" class="history-list"><p class="history-empty">Login untuk melihat riwayat.</p></div>
+      </div>
       <div class="sidebar-bottom"><span class="status-dot"></span><span id="api-status">Menghubungkan backend…</span></div>
     </aside>
     <section class="workspace">
-      <header class="topbar"><div class="crumb">Workspace <span>/</span> <strong>Chat AI</strong></div><div class="top-actions"><span class="model-chip">✦ MyUkoosAI</span><button class="avatar" type="button" aria-label="Profil">U</button></div></header>
+      <header class="topbar">
+        <div class="crumb">Workspace <span>/</span> <strong id="page-title">Chat AI</strong></div>
+        <div class="top-actions"><span class="model-chip">✦ MyUkoosAI</span><span id="user-email" class="user-email"></span><button class="avatar" id="auth-action" type="button" aria-label="Login">U</button></div>
+      </header>
       <section class="chat-area">
         <div class="welcome" id="welcome">
           <div class="welcome-icon">✦</div>
@@ -40,12 +49,34 @@
         <form class="composer" id="composer">
           <label class="sr-only" for="prompt">Tulis pesan</label>
           <textarea id="prompt" rows="1" placeholder="Tanyakan apa saja…" required></textarea>
-          <div class="composer-footer"><span class="hint">MyUkoosAI · Web interface preview</span><button class="send" type="submit" aria-label="Kirim pesan">↑</button></div>
+          <div class="composer-footer"><span class="hint" id="composer-hint">Login untuk mulai menggunakan MyUkoosAI</span><button class="send" id="send-button" type="submit" aria-label="Kirim pesan">↑</button></div>
         </form>
         <p class="disclaimer">Pastikan untuk memeriksa kembali informasi penting dari AI.</p>
       </section>
     </section>
   </main>
-  <script src="/assets/web.js" defer></script>
+
+  <section class="auth-overlay" id="auth-overlay" aria-modal="true" role="dialog" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <div class="welcome-icon">✦</div>
+      <p class="eyebrow">MYUKOOSAI ACCOUNT</p>
+      <h2 id="auth-title">Selamat datang</h2>
+      <p class="auth-description">Masuk untuk menyimpan percakapan dan melanjutkan dari perangkat mana pun.</p>
+      <button class="google-button" id="google-login" type="button"><span class="google-g">G</span> Lanjutkan dengan Google</button>
+      <div class="auth-divider"><span>atau gunakan email</span></div>
+      <form id="auth-form" class="auth-form">
+        <label for="auth-email">Email</label>
+        <input id="auth-email" type="email" autocomplete="email" placeholder="nama@email.com" required>
+        <label for="auth-password">Password</label>
+        <input id="auth-password" type="password" autocomplete="current-password" minlength="6" placeholder="Minimal 6 karakter" required>
+        <button class="auth-submit" id="auth-submit" type="submit">Masuk</button>
+      </form>
+      <button class="auth-switch" id="auth-switch" type="button">Belum punya akun? Daftar</button>
+      <p class="auth-feedback" id="auth-feedback" role="status"></p>
+      <p class="auth-footnote">Autentikasi dikelola oleh Supabase. Jangan bagikan password kepada siapa pun.</p>
+    </div>
+  </section>
+  <script>
+  </script>
 </body>
 </html>
