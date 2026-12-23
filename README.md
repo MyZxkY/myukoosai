@@ -17,9 +17,9 @@ AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, strea
 - System prompt dengan template Asisten Umum, Programmer, Penulis, dan Tutor.
 - Riwayat percakapan terpisah per provider selama sesi aktif (belum tersimpan permanen di server).
 - Banyak percakapan per provider, pencarian judul, pin, duplikasi, dan hapus per chat.
-- Template system prompt bawaan dan template khusus buatan pengguna.
+- Template system prompt bawaan dan template khusus buatan pengguna (selama sesi aktif).
 - Cari model, favorit model, dan preferensi model per provider.
-- Impor/ekspor percakapan JSON serta unduh TXT/Markdown dan backup semua chat.
+- Impor/ekspor percakapan JSON, pemulihan backup banyak chat, serta unduh TXT/Markdown.
 - API key hanya dibaca dari Streamlit Secrets/environment.
 
 ## Jalankan lokal
