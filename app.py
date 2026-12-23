@@ -862,42 +862,64 @@ with st.sidebar:
         uploaded_chat = st.file_uploader("Pilih file ekspor MyUkoosAI", type=["json"], key="chat_json_import")
         if uploaded_chat is not None and st.button("Impor ke chat baru", key="import_chat_json"):
             try:
+                if uploaded_chat.size > 5 * 1024 * 1024:
+                    raise ValueError("Ukuran file melebihi batas 5 MB.")
                 imported = json.load(uploaded_chat)
                 if not isinstance(imported, dict):
                     raise ValueError("Struktur file JSON tidak valid.")
                 imported_items = imported.get("conversations")
                 if isinstance(imported_items, list):
+                    if not imported_items or len(imported_items) > 100:
+                        raise ValueError("Backup harus berisi 1–100 percakapan.")
                     restored = []
+                    total_messages = 0
                     for conversation in imported_items:
                         if not isinstance(conversation, dict) or not isinstance(conversation.get("messages"), list):
                             raise ValueError("Format salah satu percakapan tidak valid.")
+                        if len(conversation["messages"]) > 2000:
+                            raise ValueError("Satu percakapan melebihi batas 2.000 pesan.")
                         clean = []
                         for item in conversation["messages"]:
                             if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
                                 raise ValueError("Format pesan tidak valid.")
+                            if len(item["content"]) > 100000:
+                                raise ValueError("Ada pesan yang melebihi batas 100.000 karakter.")
                             clean.append({"role": item["role"], "content": item["content"]})
-                        restored.append({"id": str(uuid.uuid4()), "title": str(conversation.get("title") or "Impor percakapan")[:60], "messages": clean, "pinned": bool(conversation.get("pinned", False))})
-                    if not restored:
-                        raise ValueError("Backup tidak berisi percakapan.")
+                        total_messages += len(clean)
+                        if total_messages > 10000:
+                            raise ValueError("Total backup melebihi batas 10.000 pesan.")
+                        title = conversation.get("title")
+                        if not isinstance(title, str):
+                            title = "Impor percakapan"
+                        restored.append({"id": str(uuid.uuid4()), "title": title.strip()[:60] or "Impor percakapan", "messages": clean, "pinned": bool(conversation.get("pinned", False))})
+                    # Do not mutate the active history until every conversation has passed validation.
                     conversations.extend(restored)
-                    st.success(f"Berhasil memulihkan {len(restored)} percakapan.")
+                    st.success(f"Berhasil memulihkan {len(restored)} percakapan ({total_messages} pesan).")
                 else:
                     imported_messages = imported.get("messages")
                     if not isinstance(imported_messages, list) or not imported_messages:
                         raise ValueError("File tidak memiliki daftar messages yang valid.")
+                    if len(imported_messages) > 2000:
+                        raise ValueError("Percakapan melebihi batas 2.000 pesan.")
                     clean_messages = []
                     for item in imported_messages:
                         if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
                             raise ValueError("Format pesan tidak valid.")
+                        if len(item["content"]) > 100000:
+                            raise ValueError("Ada pesan yang melebihi batas 100.000 karakter.")
                         clean_messages.append({"role": item["role"], "content": item["content"]})
-                    imported_title = str(imported.get("title") or "Impor percakapan")[:60]
-                    new_import = {"id": str(uuid.uuid4()), "title": imported_title, "messages": clean_messages}
+                    imported_title = imported.get("title")
+                    if not isinstance(imported_title, str):
+                        imported_title = "Impor percakapan"
+                    new_import = {"id": str(uuid.uuid4()), "title": imported_title.strip()[:60] or "Impor percakapan", "messages": clean_messages}
                     conversations.append(new_import)
                     st.session_state.active_conversations[provider] = new_import["id"]
                     st.success(f"Berhasil mengimpor {len(clean_messages)} pesan.")
                 st.rerun()
-            except Exception as exc:
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 st.error(f"Gagal mengimpor file: {exc}")
+            except Exception as exc:
+                st.error(f"Gagal membaca file impor: {exc}")
     st.caption("MyUkoosAI · made for curious minds")
 
 
