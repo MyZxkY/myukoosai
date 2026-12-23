@@ -20,7 +20,7 @@ const selectedKnowledgeIds = new Set();
 
 function setStatus(message, good = false) {
   statusNode.textContent = message;
-  document.querySelector(".status-dot").style.background = good ? "#62d6a2" : "#e4b65b";
+  document.querySelector(".status-dot").classList.toggle("is-good", good);
 }
 
 async function api(path, options = {}) {
@@ -366,7 +366,6 @@ form.addEventListener("submit", async (event) => {
   currentMessages.push({ role: "user", content: value });
   renderMessages();
   promptBox.value = "";
-  promptBox.style.height = "auto";
   const typing = document.createElement("div");
   typing.className = "message assistant";
   typing.textContent = "Sedang berpikir…";
@@ -395,8 +394,6 @@ form.addEventListener("submit", async (event) => {
 });
 
 promptBox.addEventListener("input", () => {
-  promptBox.style.height = "auto";
-  promptBox.style.height = `${Math.min(promptBox.scrollHeight, 160)}px`;
 });
 
 initialize();
