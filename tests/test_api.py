@@ -16,6 +16,9 @@ class ApiTests(unittest.TestCase):
     def tearDown(self):
         app.dependency_overrides.clear()
 
+    def authenticated(self):
+        app.dependency_overrides[verify_supabase_access_token] = lambda: {"id": "verified-user"}
+
     def test_health_endpoint_payload(self):
         self.assertEqual(health_check(), {
             "status": "ok", "service": "myukoosai-api", "version": app.version
@@ -47,7 +50,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_chat_uses_verified_identity(self):
-        app.dependency_overrides[verify_supabase_access_token] = lambda: {"id": "verified-user"}
+        self.authenticated()
         with patch("api.main.create_ai_reply", return_value={
             "role": "assistant", "content": "Hai!"
         }):
@@ -67,6 +70,48 @@ class ApiTests(unittest.TestCase):
             headers={"Authorization": "Bearer test"},
         )
         self.assertEqual(response.status_code, 422)
+
+    def test_conversation_list_uses_user_token(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[{"id": "abc", "title": "Test"}]) as rest:
+            response = client.get(
+                "/api/conversations",
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()[0]["title"], "Test")
+        self.assertEqual(rest.call_args.args[:3], ("GET", "myukoosai_web_conversations", "user-token"))
+
+    def test_conversation_save_is_scoped_to_verified_user(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[{"id": "saved-id"}]) as rest:
+            response = client.post(
+                "/api/conversations",
+                json={"title": "Test", "messages": [{"role": "user", "content": "Halo"}]},
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rest.call_args.kwargs["payload"]["user_id"], "verified-user")
+
+    def test_knowledge_upload_rejects_oversized_document(self):
+        self.authenticated()
+        response = client.post(
+            "/api/knowledge",
+            json={"title": "Huge", "content": "x" * 20001},
+            headers={"Authorization": "Bearer user-token"},
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_knowledge_upload_uses_verified_identity(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[{"id": "doc-id", "title": "Notes"}]) as rest:
+            response = client.post(
+                "/api/knowledge",
+                json={"title": "Notes", "content": "Catatan pribadi"},
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rest.call_args.kwargs["payload"]["user_id"], "verified-user")
 
 
 if __name__ == "__main__":
