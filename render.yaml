@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: myukoosai-web
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: SUPABASE_URL
+        value: https://tcksspgmdncervbrjgji.supabase.co
+      - key: AI_PROVIDER
+        value: openrouter
+      - key: AI_MODEL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
