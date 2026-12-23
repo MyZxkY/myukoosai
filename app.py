@@ -389,7 +389,8 @@ def build_all_chat_backup(provider_conversations: dict, active_conversations: di
             if total > 10000:
                 raise ValueError("Backup melebihi batas 10.000 pesan.")
             clean_chats.append({"id": chat["id"], "title": title[:60], "messages": clean_messages,
-                                "pinned": bool(chat.get("pinned", False))})
+                                "pinned": bool(chat.get("pinned", False)),
+                                "project": str(chat.get("project", "Umum"))[:60]})
         clean[provider] = clean_chats
     valid_active = {}
     for provider, chat_id in active_conversations.items():
@@ -1842,6 +1843,40 @@ with st.sidebar:
                 st.error(f"Gagal mengimpor file: {exc}")
             except Exception as exc:
                 st.error(f"Gagal membaca file impor: {exc}")
+    with st.expander("♻️ Pulihkan backup seluruh provider"):
+        full_backup_upload = st.file_uploader(
+            "Pilih backup versi 2 (.json)", type=["json"], key="full_backup_restore_upload",
+        )
+        if full_backup_upload is not None and st.button("Validasi & pulihkan semua provider", key="restore_all_providers"):
+            try:
+                if full_backup_upload.size > 5 * 1024 * 1024:
+                    raise ValueError("Ukuran backup maksimal 5 MB.")
+                validated_backup = validate_full_backup(json.load(full_backup_upload))
+                remapped = {}
+                restored_count = 0
+                for backup_provider, backup_chats in validated_backup["provider_conversations"].items():
+                    target = st.session_state.provider_conversations.setdefault(backup_provider, [])
+                    existing_ids = {item.get("id") for item in target}
+                    id_map = {}
+                    for imported_chat in backup_chats:
+                        restored_chat = dict(imported_chat)
+                        old_id = restored_chat["id"]
+                        if old_id in existing_ids:
+                            restored_chat["id"] = str(uuid.uuid4())
+                        existing_ids.add(restored_chat["id"])
+                        id_map[old_id] = restored_chat["id"]
+                        target.append(restored_chat)
+                        restored_count += 1
+                    if backup_provider in validated_backup["active_conversations"]:
+                        remapped[backup_provider] = id_map[validated_backup["active_conversations"][backup_provider]]
+                st.session_state.active_conversations.update(remapped)
+                st.success(f"Berhasil memulihkan {restored_count} chat dari seluruh provider.")
+                st.rerun()
+            except (ValueError, TypeError, json.JSONDecodeError) as restore_exc:
+                st.error(f"Backup tidak dapat dipulihkan: {restore_exc}")
+            except Exception as restore_exc:
+                st.error(f"Gagal membaca backup: {restore_exc}")
+
     st.caption("MyUkoosAI · made for curious minds")
 
 
