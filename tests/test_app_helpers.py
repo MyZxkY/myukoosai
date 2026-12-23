@@ -19,6 +19,9 @@ TARGETS = {
     "retrieve_knowledge_context",
     "format_web_sources",
     "image_data_url",
+    "validate_full_backup",
+    "recommend_model",
+    "analyze_csv_data",
     "speech_player_html",
     "build_all_chat_backup",
 }
@@ -42,6 +45,9 @@ extract_document_text = NAMESPACE["extract_document_text"]
 retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
 format_web_sources = NAMESPACE["format_web_sources"]
 image_data_url = NAMESPACE["image_data_url"]
+analyze_csv_data = NAMESPACE["analyze_csv_data"]
+recommend_model = NAMESPACE["recommend_model"]
+validate_full_backup = NAMESPACE["validate_full_backup"]
 speech_player_html = NAMESPACE["speech_player_html"]
 build_all_chat_backup = NAMESPACE["build_all_chat_backup"]
 
@@ -309,6 +315,28 @@ class SpeechAndBackupTests(unittest.TestCase):
     def test_full_backup_rejects_unknown_active_chat(self):
         with self.assertRaises(ValueError):
             NAMESPACE["build_all_chat_backup"]({"OpenRouter": []}, {"OpenRouter": "missing"})
+
+
+class WorkspaceUpgradeTests(unittest.TestCase):
+    def test_csv_preview_and_numeric_summary(self):
+        result = analyze_csv_data(b"nama,nilai\nA,10\nB,20\n")
+        self.assertEqual(result["rows"], 2)
+        self.assertEqual(result["numeric"]["nilai"]["mean"], 15)
+
+    def test_csv_rejects_oversized_input_and_too_many_columns(self):
+        with self.assertRaises(ValueError):
+            analyze_csv_data(b"x" * (2 * 1024 * 1024 + 1))
+        with self.assertRaises(ValueError):
+            analyze_csv_data((",".join(f"c{i}" for i in range(51)) + "\n").encode())
+
+    def test_router_suggests_code_model_without_unknown_model(self):
+        catalog = [{"id": "general-free", "name": "General"}, {"id": "deepseek-coder", "name": "Coder"}]
+        self.assertEqual(recommend_model("Tolong debug kode Python", catalog, "general-free"), "deepseek-coder")
+
+    def test_full_backup_validation_rejects_unknown_active_chat(self):
+        with self.assertRaises(ValueError):
+            validate_full_backup({"version": 2, "provider_conversations": {"OpenRouter": []},
+                                  "active_conversations": {"OpenRouter": "missing"}})
 
 
 if __name__ == "__main__":
