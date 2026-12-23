@@ -77,7 +77,7 @@ class MemoryAndKnowledgeTests(unittest.TestCase):
             extract_document_text("file.exe", b"data")
 
     def test_retrieves_relevant_document_passage(self):
-        docs = [{"id": "1", "name": "catatan.md", "content": "Kucing adalah hewan mamalia.\\n\\nMobil memakai bahan bakar."}]
+        docs = [{"id": "1", "name": "catatan.md", "content": "Kucing adalah hewan mamalia.\n\nMobil memakai bahan bakar."}]
         result = retrieve_knowledge_context(docs, "informasi tentang kucing")
         self.assertIn("Kucing adalah hewan mamalia", result)
         self.assertNotIn("Mobil memakai bahan bakar", result)
