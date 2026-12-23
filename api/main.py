@@ -1,5 +1,6 @@
 """Standalone API and static web shell for gradual migration."""
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -245,6 +246,7 @@ def save_conversation(payload: ConversationSave,
         "user_id": user["id"],
         "title": payload.title,
         "messages": [message.model_dump() for message in payload.messages],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     if payload.id:
         rows = supabase_rest(
