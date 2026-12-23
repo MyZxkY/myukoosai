@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 import requests
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
-app = FastAPI(title="MyUkoosAI API", description="Backend API for MyUkoosAI.", version="0.2.0")
+app = FastAPI(title="MyUkoosAI API", description="Backend API for MyUkoosAI.", version="0.3.0")
 app.mount("/assets", StaticFiles(directory=FRONTEND_DIR), name="assets")
 
 
@@ -25,8 +26,10 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     response.headers.setdefault(
         "Content-Security-Policy",
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-        "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+        "style-src 'self'; img-src 'self' data: https://www.google.com; "
+        "connect-src 'self' https://tcksspgmdncervbrjgji.supabase.co; "
+        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
     )
     return response
 
@@ -38,24 +41,34 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
-    model: str | None = Field(default=None, max_length=120)
+
+
+class ConversationSave(BaseModel):
+    id: UUID | None = None
+    title: str = Field(default="Percakapan baru", min_length=1, max_length=160)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=100)
+
+
+def supabase_config() -> tuple[str, str]:
+    url = os.getenv("SUPABASE_URL", "https://tcksspgmdncervbrjgji.supabase.co").rstrip("/")
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    if not key:
+        raise HTTPException(status_code=503, detail="SUPABASE_PUBLISHABLE_KEY belum dikonfigurasi di server.")
+    return url, key
 
 
 def verify_supabase_access_token(authorization: str | None = Header(default=None)) -> dict:
-    """Ask Supabase Auth to validate the bearer token; do not trust client claims."""
+    """Validate the bearer token with Supabase Auth; never trust decoded client claims."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Silakan login terlebih dahulu.")
-    project_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    api_key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
-    if not project_url or not api_key:
-        raise HTTPException(status_code=503, detail="Konfigurasi autentikasi server belum lengkap.")
+    url, key = supabase_config()
     token = authorization[7:].strip()
     if not token:
         raise HTTPException(status_code=401, detail="Sesi login tidak valid.")
     try:
         response = requests.get(
-            f"{project_url}/auth/v1/user",
-            headers={"apikey": api_key, "Authorization": f"Bearer {token}"},
+            f"{url}/auth/v1/user",
+            headers={"apikey": key, "Authorization": f"Bearer {token}"},
             timeout=8,
         )
     except requests.RequestException:
@@ -68,8 +81,34 @@ def verify_supabase_access_token(authorization: str | None = Header(default=None
     return user
 
 
-def create_ai_reply(messages: list[ChatMessage], requested_model: str | None = None) -> dict:
-    """Call an OpenAI-compatible provider with credentials kept on the server."""
+def supabase_rest(method: str, path: str, user_token: str, *, params=None, payload=None, prefer=None):
+    """Use the user's JWT so Postgres RLS remains the authorization boundary."""
+    url, key = supabase_config()
+    headers = {
+        "apikey": key,
+        "Authorization": f"Bearer {user_token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    try:
+        response = requests.request(
+            method, f"{url}/rest/v1/{path}", headers=headers,
+            params=params, json=payload, timeout=15,
+        )
+    except requests.RequestException:
+        raise HTTPException(status_code=503, detail="Database sementara tidak tersedia.")
+    if response.status_code >= 400:
+        # Keep database internals and policy details out of public error responses.
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail="Akses data ditolak oleh kebijakan keamanan.")
+        raise HTTPException(status_code=502, detail="Penyimpanan data gagal memproses permintaan.")
+    return response.json() if response.content else []
+
+
+def create_ai_reply(messages: list[ChatMessage]) -> dict:
+    """Call an OpenAI-compatible provider using server-side credentials."""
     provider = os.getenv("AI_PROVIDER", "openrouter").strip().lower()
     providers = {
         "openrouter": ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"),
@@ -79,9 +118,9 @@ def create_ai_reply(messages: list[ChatMessage], requested_model: str | None = N
         raise HTTPException(status_code=503, detail="Provider AI server tidak didukung.")
     key_name, default_url = providers[provider]
     api_key = os.getenv(key_name)
-    model = requested_model or os.getenv("AI_MODEL")
+    model = os.getenv("AI_MODEL")
     if not api_key or not model:
-        raise HTTPException(status_code=503, detail="Provider AI belum dikonfigurasi di server.")
+        raise HTTPException(status_code=503, detail="AI_PROVIDER, AI_MODEL, dan API key harus dikonfigurasi di server.")
     try:
         client = OpenAI(api_key=api_key, base_url=os.getenv("AI_BASE_URL", default_url), timeout=45, max_retries=1)
         result = client.chat.completions.create(
@@ -90,8 +129,6 @@ def create_ai_reply(messages: list[ChatMessage], requested_model: str | None = N
             max_tokens=2048,
         )
         answer = result.choices[0].message.content
-    except HTTPException:
-        raise
     except Exception:
         raise HTTPException(status_code=502, detail="Provider AI gagal memproses permintaan.")
     if not isinstance(answer, str) or not answer.strip():
@@ -104,6 +141,14 @@ def web_home() -> FileResponse:
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
+@app.get("/api/config", tags=["system"])
+def public_config() -> dict:
+    """Expose only browser-safe Supabase project settings, never provider secrets."""
+    url = os.getenv("SUPABASE_URL", "https://tcksspgmdncervbrjgji.supabase.co").rstrip("/")
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or ""
+    return {"supabase_url": url, "supabase_publishable_key": key, "auth_ready": bool(key)}
+
+
 @app.get("/api/health", tags=["system"])
 def health_check() -> dict[str, str]:
     return {"status": "ok", "service": "myukoosai-api", "version": app.version}
@@ -111,5 +156,59 @@ def health_check() -> dict[str, str]:
 
 @app.post("/api/chat", tags=["chat"])
 def chat_endpoint(payload: ChatRequest, user: dict = Depends(verify_supabase_access_token)) -> dict:
-    reply = create_ai_reply(payload.messages, payload.model)
+    reply = create_ai_reply(payload.messages)
     return {"user_id": user["id"], "message": reply}
+
+
+@app.get("/api/conversations", tags=["conversations"])
+def list_conversations(user: dict = Depends(verify_supabase_access_token),
+                       authorization: str = Header(default="")) -> list:
+    token = authorization.removeprefix("Bearer ").strip()
+    return supabase_rest(
+        "GET", "myukoosai_web_conversations",
+        token,
+        params={"select": "id,title,messages,created_at,updated_at", "order": "updated_at.desc", "limit": "100"},
+    )
+
+
+@app.post("/api/conversations", tags=["conversations"])
+def save_conversation(payload: ConversationSave,
+                      user: dict = Depends(verify_supabase_access_token),
+                      authorization: str = Header(default="")) -> dict:
+    token = authorization.removeprefix("Bearer ").strip()
+    record = {
+        "user_id": user["id"],
+        "title": payload.title,
+        "messages": [message.model_dump() for message in payload.messages],
+    }
+    if payload.id:
+        rows = supabase_rest(
+            "PATCH", "myukoosai_web_conversations",
+            token,
+            params={"id": f"eq.{payload.id}", "select": "id,title,messages,created_at,updated_at"},
+            payload=record,
+            prefer="return=representation",
+        )
+    else:
+        rows = supabase_rest(
+            "POST", "myukoosai_web_conversations",
+            token,
+            params={"select": "id,title,messages,created_at,updated_at"},
+            payload=record,
+            prefer="return=representation",
+        )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Percakapan tidak ditemukan atau tidak dapat disimpan.")
+    return rows[0]
+
+
+@app.delete("/api/conversations/{conversation_id}", tags=["conversations"])
+def delete_conversation(conversation_id: UUID,
+                        user: dict = Depends(verify_supabase_access_token),
+                        authorization: str = Header(default="")) -> dict:
+    token = authorization.removeprefix("Bearer ").strip()
+    supabase_rest(
+        "DELETE", "myukoosai_web_conversations", token,
+        params={"id": f"eq.{conversation_id}", "user_id": f"eq.{user['id']}"},
+    )
+    return {"status": "deleted"}
