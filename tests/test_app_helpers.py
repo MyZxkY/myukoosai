@@ -126,6 +126,40 @@ class CloudValidationTests(unittest.TestCase):
         data["temperature"] = 2.1
         self.assert_invalid(data)
 
+    def test_rejects_invalid_pinned_flag(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"][0]["pinned"] = "false"
+        self.assert_invalid(data)
+
+    def test_rejects_title_longer_than_sixty_characters(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"][0]["title"] = "x" * 61
+        self.assert_invalid(data)
+
+    def test_rejects_more_than_five_hundred_chats_per_provider(self):
+        data = valid_data()
+        data["provider_conversations"]["OpenRouter"] = [
+            {"id": f"chat-{i}", "title": "Chat", "messages": []}
+            for i in range(501)
+        ]
+        self.assert_invalid(data)
+
+    def test_rejects_invalid_max_tokens(self):
+        data = valid_data()
+        data["max_tokens"] = 1000
+        self.assert_invalid(data)
+
+    def test_rejects_invalid_context_window(self):
+        data = valid_data()
+        data["context_window"] = 7
+        self.assert_invalid(data)
+
+    def test_accepts_supported_answer_settings(self):
+        data = valid_data()
+        data["max_tokens"] = 4096
+        data["context_window"] = 20
+        self.assertEqual(validate_cloud_chat_data(data), data)
+
 
 if __name__ == "__main__":
     unittest.main()
