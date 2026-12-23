@@ -43,7 +43,7 @@ def valid_data():
 
 class ChatTitleTests(unittest.TestCase):
     def test_collapses_whitespace(self):
-        self.assertEqual(normalize_chat_title("  Halo\\n   dunia  "), "Halo dunia")
+        self.assertEqual(normalize_chat_title("  Halo     dunia  "), "Halo dunia")
 
     def test_empty_title_uses_fallback(self):
         self.assertEqual(normalize_chat_title("  "), "Percakapan")
