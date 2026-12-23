@@ -23,6 +23,11 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: node --check frontend/web.js
       - name: Check Python syntax
         run: python -m py_compile app.py api/main.py
       - name: Run unit tests
