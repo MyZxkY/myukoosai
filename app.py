@@ -101,9 +101,6 @@ def refresh_supabase_session(base_url: str, anon_key: str, auth: dict) -> dict:
 
 AUTH_COOKIE_NAME = "myukoosai_remember"
 AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30
-auth_cookie_controller = CookieController(key="myukoosai_auth_cookies")
-
-
 def auth_cookie_cipher():
     # Prefer a dedicated secret; private provider API keys are a stable fallback
     # so existing deployments can enable remember-me without another setup step.
@@ -126,7 +123,10 @@ def persist_auth_cookie(auth: dict) -> bool:
     if cipher is None or not isinstance(refresh_token, str) or not refresh_token:
         return False
     encrypted = cipher.encrypt(json.dumps({"refresh_token": refresh_token}).encode("utf-8")).decode("ascii")
-    auth_cookie_controller.set(
+    # Instantiate only when writing: initializing cookie components before an
+    # OAuth callback can interfere with Streamlit's authentication redirect.
+    controller = CookieController(key="myukoosai_auth_cookie_writer")
+    controller.set(
         AUTH_COOKIE_NAME,
         encrypted,
         path="/",
@@ -140,7 +140,9 @@ def persist_auth_cookie(auth: dict) -> bool:
 
 def restore_auth_cookie(base_url: str, anon_key: str) -> dict | None:
     cipher = auth_cookie_cipher()
-    encrypted = auth_cookie_controller.get(AUTH_COOKIE_NAME)
+    # Streamlit's request context reads cookies sent by the browser on page load.
+    # This avoids mounting a cookie component before the OAuth flow has completed.
+    encrypted = st.context.cookies.get(AUTH_COOKIE_NAME)
     if cipher is None or not isinstance(encrypted, str) or not encrypted:
         return None
     try:
@@ -155,7 +157,10 @@ def restore_auth_cookie(base_url: str, anon_key: str) -> dict | None:
         return restored
     except (InvalidToken, ValueError, TypeError, json.JSONDecodeError):
         try:
-            auth_cookie_controller.remove(AUTH_COOKIE_NAME, path="/", secure=True, same_site="lax")
+            CookieController(key="myukoosai_auth_cookie_writer").remove(
+                AUTH_COOKIE_NAME, path="/", secure=True, same_site="lax"
+            )
+            time.sleep(0.5)
         except Exception:
             pass
         return None
@@ -416,6 +421,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                     )
                 )
                 persist_auth_cookie(st.session_state.supabase_auth_data)
+                time.sleep(0.5)
                 st.session_state.pop("google_pkce_verifier", None)
                 st.query_params.clear()
                 st.rerun()
@@ -482,6 +488,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                     auth = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "token?grant_type=password", {"email": login_email.strip(), "password": login_password})
                     st.session_state.supabase_auth_data = store_supabase_auth(auth)
                     persist_auth_cookie(st.session_state.supabase_auth_data)
+                    time.sleep(0.5)
                     st.rerun()
                 except Exception as exc:
                     st.error(f"Gagal masuk: {exc}")
@@ -496,6 +503,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                     if result.get("access_token"):
                         st.session_state.supabase_auth_data = store_supabase_auth(result)
                         persist_auth_cookie(st.session_state.supabase_auth_data)
+                        time.sleep(0.5)
                         st.rerun()
                     else:
                         st.success("Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.")
