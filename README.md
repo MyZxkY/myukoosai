@@ -18,7 +18,7 @@ AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, strea
 - System prompt dengan template Asisten Umum, Programmer, Penulis, dan Tutor.
 - Riwayat chat, percakapan, preferensi model, favorit, dan template khusus tersimpan otomatis di Supabase per akun pengguna (jika dikonfigurasi).
 - Banyak percakapan per provider, pencarian judul, pin, duplikasi, dan hapus per chat.
-- Template system prompt bawaan dan template khusus buatan pengguna (selama sesi aktif).
+- Template system prompt bawaan dan template khusus buatan pengguna yang tersimpan di akun Supabase.
 - Cari model, favorit model, dan preferensi model per provider.
 - Impor/ekspor percakapan JSON, pemulihan backup banyak chat, serta unduh TXT/Markdown.
 - Login dan pendaftaran akun menggunakan Supabase Auth; data tiap akun dipisahkan dengan Row Level Security (RLS).
@@ -40,9 +40,13 @@ BANGUNWEB_API_KEY = "..."
 OPENROUTER_API_KEY = "..."
 SUPABASE_URL = "https://PROJECT_REF.supabase.co"
 SUPABASE_ANON_KEY = "SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+APP_URL = "https://nama-aplikasi.streamlit.app"
+AUTH_COOKIE_SECRET = "buat-rahasia-acak-panjang-dan-stabil"
 ```
 
 Jangan commit API key atau file `.streamlit/secrets.toml` ke repository.
+
+**Login persisten:** isi `AUTH_COOKIE_SECRET` dengan rahasia acak yang panjang dan simpan tetap sama saat deploy. Rahasia ini dipakai untuk mengenkripsi cookie pemulihan sesi. Jika nilainya diganti, cookie login lama tidak dapat dibaca dan pengguna perlu masuk kembali. `APP_URL` harus memakai URL publik Streamlit yang benar untuk redirect Google OAuth.
 
 
 ## Supabase (penyimpanan permanen)
