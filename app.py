@@ -318,6 +318,20 @@ with chat_tab:
             st.session_state.provider_chats[provider] = []
             st.rerun()
 
+    search_query = st.text_input(
+        "Cari dalam percakapan",
+        placeholder="Cari kata atau topik di chat ini...",
+        key=f"chat_search_{provider}",
+    )
+    if search_query.strip():
+        visible_messages = [
+            item for item in messages
+            if search_query.casefold() in item["content"].casefold()
+        ]
+        st.caption(f"Menampilkan {len(visible_messages)} dari {len(messages)} pesan yang cocok.")
+    else:
+        visible_messages = messages
+
     if not messages:
         st.markdown(
             """
@@ -330,7 +344,7 @@ with chat_tab:
             unsafe_allow_html=True,
         )
 
-    for message in messages:
+    for message in visible_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
@@ -405,6 +419,17 @@ with st.sidebar:
             transcript,
             file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}.txt",
             mime="text/plain",
+            use_container_width=True,
+        )
+        markdown_transcript = "\\n\\n".join(
+            f"### {'Kamu' if item['role'] == 'user' else 'MyUkoosAI'}\\n\\n{item['content']}"
+            for item in messages
+        )
+        st.download_button(
+            "⬇ Unduh sebagai Markdown",
+            markdown_transcript,
+            file_name=f"myukoosai-chat-{provider.lower().replace('.', '').replace(' ', '-')}.md",
+            mime="text/markdown",
             use_container_width=True,
         )
         if st.button("🗑 Hapus percakapan", use_container_width=True):
