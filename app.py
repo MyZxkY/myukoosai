@@ -272,7 +272,12 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
     # Complete Google OAuth PKCE callback before rendering the login form.
     _oauth_code = st.query_params.get("code")
     if _oauth_code and not st.session_state.get("supabase_auth_data"):
-        _verifier = st.session_state.get("google_pkce_verifier")
+        # Streamlit may create a fresh session after the external Google redirect.
+        # Recover the PKCE verifier from the one-time callback query parameter.
+        _verifier = (
+            st.session_state.get("google_pkce_verifier")
+            or st.query_params.get("oauth_verifier")
+        )
         if not _verifier:
             st.error("Sesi login Google tidak ditemukan. Silakan coba masuk kembali.")
             st.query_params.clear()
@@ -318,8 +323,14 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             _app_url = _app_url.rstrip("/")
             if "google_pkce_verifier" not in st.session_state:
                 st.session_state.google_pkce_verifier = secrets.token_urlsafe(48)
+            # Carry the PKCE verifier through the OAuth round-trip so the
+            # callback still works if Streamlit reconnects with a new session.
+            # It is consumed immediately and removed from the URL after callback.
+            _redirect_url = (
+                f"{_app_url}?{urlencode({'oauth_verifier': st.session_state.google_pkce_verifier})}"
+            )
             _google_url = supabase_google_authorize_url(
-                SUPABASE_URL, SUPABASE_ANON_KEY, _app_url,
+                SUPABASE_URL, SUPABASE_ANON_KEY, _redirect_url,
                 st.session_state.google_pkce_verifier,
             )
             st.link_button("🌐 Lanjutkan dengan Google", _google_url, use_container_width=True)
