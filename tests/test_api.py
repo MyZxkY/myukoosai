@@ -71,6 +71,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.json()["message"]["content"], "Hai!")
 
     def test_chat_rejects_oversized_message(self):
+        self.authenticated()
         response = client.post(
             "/api/chat",
             json={"messages": [{"role": "user", "content": "x" * 12001}]},
