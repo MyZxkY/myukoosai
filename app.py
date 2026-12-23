@@ -723,21 +723,25 @@ with top_b:
         filtered_labels = [label for label in all_labels if model_search.casefold() in label.casefold()]
         if favorite_only:
             filtered_labels = [label for label in filtered_labels if model_options[label] in favorite_ids]
-        if not filtered_labels:
-            st.warning("Tidak ada model yang cocok. Filter diabaikan sementara agar pilihan model tidak berubah diam-diam.")
-            filtered_labels = all_labels
         preferred = st.session_state.model_preferences.get(provider, "openrouter/free" if provider == "OpenRouter" else "")
-        preferred_label = next((label for label in filtered_labels if model_options[label] == preferred), filtered_labels[0])
-        selected_label = st.selectbox("Pilih model AI", filtered_labels, index=filtered_labels.index(preferred_label))
-        selected_model = model_options[selected_label]
-        st.session_state.model_preferences[provider] = selected_model
-        is_favorite = selected_model in favorite_ids
-        if st.button("★ Hapus dari favorit" if is_favorite else "☆ Tambahkan ke favorit", key=f"favorite_toggle_{provider}_{selected_model}"):
-            if is_favorite:
-                favorite_ids.remove(selected_model)
+        if not filtered_labels:
+            if favorite_only:
+                st.info("Belum ada model favorit yang cocok. Tambahkan model ke favorit atau matikan filter ini.")
             else:
-                favorite_ids.append(selected_model)
-            st.rerun()
+                st.info("Tidak ada model yang cocok dengan pencarian. Pilihan model aktif tetap dipertahankan.")
+            selected_model = preferred if preferred in model_options.values() else model_options[all_labels[0]]
+        else:
+            preferred_label = next((label for label in filtered_labels if model_options[label] == preferred), filtered_labels[0])
+            selected_label = st.selectbox("Pilih model AI", filtered_labels, index=filtered_labels.index(preferred_label))
+            selected_model = model_options[selected_label]
+            is_favorite = selected_model in favorite_ids
+            if st.button("★ Hapus dari favorit" if is_favorite else "☆ Tambahkan ke favorit", key=f"favorite_toggle_{provider}_{selected_model}"):
+                if is_favorite:
+                    favorite_ids.remove(selected_model)
+                else:
+                    favorite_ids.append(selected_model)
+                st.rerun()
+        st.session_state.model_preferences[provider] = selected_model
     else:
         selected_model = st.text_input(
             "ID model",
