@@ -375,7 +375,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
         # Clear account-scoped data so a later login cannot inherit this user's
         # in-memory chats or preferences when the next account has no cloud row.
         for _key in (
-            "supabase_auth_data", "supabase_loaded_user",
+            "supabase_auth_data", "supabase_loaded_user", "supabase_saved_fingerprint",
             "provider_conversations", "active_conversations", "provider_chats",
             "model_preferences", "favorite_models", "custom_prompts",
             "system_prompt", "temperature", "max_tokens", "context_window",
@@ -850,21 +850,32 @@ if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_da
             "max_tokens": st.session_state.max_tokens,
             "context_window": st.session_state.context_window,
         }
-        try:
-            _headers = {
-                "apikey": SUPABASE_ANON_KEY,
-                "Authorization": f"Bearer {_access_token}",
-                "Content-Type": "application/json",
-                "Prefer": "resolution=merge-duplicates,return=minimal",
-            }
-            _save = requests.post(
-                supabase_table_url(SUPABASE_URL),
-                headers=_headers,
-                params={"on_conflict": "user_id"},
-                json={"user_id": _user_id, "data": _cloud_data},
-                timeout=20,
-            )
-            _save.raise_for_status()
-            st.caption("☁️ Data tersimpan di Supabase.")
-        except Exception as _exc:
-            st.warning(f"Gagal menyimpan ke Supabase: {_exc}")
+        # Avoid a database write on every Streamlit rerun. Save only when
+        # the account's serialized data has actually changed.
+        _serialized_cloud = json.dumps(
+            _cloud_data, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        _cloud_fingerprint = hashlib.sha256(_serialized_cloud.encode("utf-8")).hexdigest()
+        _previous_fingerprint = st.session_state.get("supabase_saved_fingerprint")
+        if _cloud_fingerprint != _previous_fingerprint:
+            try:
+                _headers = {
+                    "apikey": SUPABASE_ANON_KEY,
+                    "Authorization": f"Bearer {_access_token}",
+                    "Content-Type": "application/json",
+                    "Prefer": "resolution=merge-duplicates,return=minimal",
+                }
+                _save = requests.post(
+                    supabase_table_url(SUPABASE_URL),
+                    headers=_headers,
+                    params={"on_conflict": "user_id"},
+                    json={"user_id": _user_id, "data": _cloud_data},
+                    timeout=20,
+                )
+                _save.raise_for_status()
+                st.session_state.supabase_saved_fingerprint = _cloud_fingerprint
+                st.caption("☁️ Perubahan berhasil disimpan ke Supabase.")
+            except Exception as _exc:
+                st.warning(f"Gagal menyimpan ke Supabase: {_exc}")
+        else:
+            st.caption("☁️ Data akun sudah tersinkron.")
