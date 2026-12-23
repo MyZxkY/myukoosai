@@ -179,11 +179,15 @@ def validate_cloud_chat_data(data: dict) -> dict:
     for provider, chats in conversations.items():
         if not isinstance(provider, str) or not isinstance(chats, list):
             raise ValueError("Daftar percakapan Supabase tidak valid.")
+        seen_chat_ids = set()
         for chat in chats:
             if not isinstance(chat, dict):
                 raise ValueError("Ada percakapan Supabase yang rusak.")
-            if not isinstance(chat.get("id"), str) or not isinstance(chat.get("title"), str):
+            if not isinstance(chat.get("id"), str) or not chat["id"].strip() or not isinstance(chat.get("title"), str):
                 raise ValueError("Identitas percakapan Supabase tidak valid.")
+            if chat["id"] in seen_chat_ids:
+                raise ValueError("Ada ID percakapan Supabase yang duplikat.")
+            seen_chat_ids.add(chat["id"])
             messages = chat.get("messages")
             if not isinstance(messages, list) or len(messages) > 2000:
                 raise ValueError("Isi percakapan Supabase tidak valid atau melebihi 2.000 pesan.")
