@@ -400,6 +400,118 @@ def build_all_chat_backup(provider_conversations: dict, active_conversations: di
         valid_active[provider] = chat_id
     return {"version": 2, "provider_conversations": clean, "active_conversations": valid_active}
 
+
+def analyze_csv_data(raw: bytes, max_bytes: int = 2 * 1024 * 1024, max_rows: int = 1000) -> dict:
+    """Parse a bounded CSV preview and numeric summaries without executing formulas."""
+    import csv
+    import io
+    if not isinstance(raw, bytes) or not raw or len(raw) > max_bytes:
+        raise ValueError("CSV harus berisi data dan maksimal 2 MB.")
+    try:
+        decoded = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("CSV harus menggunakan encoding UTF-8.") from exc
+    reader = csv.DictReader(io.StringIO(decoded, newline=""))
+    columns = reader.fieldnames
+    if not columns or len(columns) > 50 or any(not isinstance(name, str) or not name.strip() for name in columns):
+        raise ValueError("CSV harus memiliki 1–50 nama kolom yang valid.")
+    rows, stats = [], {name: [] for name in columns}
+    total_rows = 0
+    for row in reader:
+        total_rows += 1
+        if total_rows > max_rows:
+            raise ValueError("CSV melebihi batas 1.000 baris untuk analisis aman.")
+        clean = {name: str(row.get(name) or "")[:500] for name in columns}
+        rows.append(clean)
+        for name, value in clean.items():
+            try:
+                number = float(value.replace(",", "."))
+                if number == number and abs(number) != float("inf"):
+                    stats[name].append(number)
+            except (ValueError, AttributeError):
+                pass
+    numeric = {}
+    for name, values in stats.items():
+        if values:
+            numeric[name] = {
+                "count": len(values), "min": min(values), "max": max(values),
+                "mean": round(sum(values) / len(values), 4),
+            }
+    return {"columns": columns, "rows": total_rows, "preview": rows[:20], "numeric": numeric}
+
+
+def recommend_model(task: str, catalog: list[dict[str, Any]], current_model: str) -> str:
+    """Suggest a model using transparent name/ID hints; never silently changes user choice."""
+    if not isinstance(task, str) or not catalog:
+        return current_model
+    text = task.casefold()
+    if any(word in text for word in ("gambar", "image", "foto", "vision")):
+        hints = ("vision", "4o", "gemini", "llava")
+    elif any(word in text for word in ("kode", "coding", "program", "debug", "python", "javascript")):
+        hints = ("coder", "code", "devstral", "qwen", "deepseek")
+    elif any(word in text for word in ("analisis", "reason", "matematika", "buktikan", "logika")):
+        hints = ("reason", "r1", "o1", "o3", "thinking")
+    else:
+        hints = ("free", "flash", "mini", "swift")
+    ranked = []
+    for item in catalog:
+        model_id = str(item.get("id") or "")
+        name = str(item.get("name") or "")
+        if not model_id:
+            continue
+        score = sum(2 for hint in hints if hint in (model_id + " " + name).casefold())
+        if model_id == current_model:
+            score += 1
+        ranked.append((score, model_id))
+    ranked.sort(reverse=True)
+    return ranked[0][1] if ranked and ranked[0][0] > 0 else current_model
+
+
+def validate_full_backup(data: dict) -> dict:
+    """Validate a version-2 all-provider backup before any account history is mutated."""
+    if not isinstance(data, dict) or data.get("version") != 2:
+        raise ValueError("Format backup seluruh provider tidak didukung.")
+    conversations = data.get("provider_conversations")
+    active = data.get("active_conversations")
+    if not isinstance(conversations, dict) or not isinstance(active, dict) or len(conversations) > 20:
+        raise ValueError("Struktur backup provider tidak valid.")
+    total = 0
+    clean = {}
+    for provider, chats in conversations.items():
+        if not isinstance(provider, str) or not provider.strip() or not isinstance(chats, list) or len(chats) > 500:
+            raise ValueError("Daftar percakapan provider tidak valid.")
+        ids, clean_chats = set(), []
+        for chat in chats:
+            if not isinstance(chat, dict) or not isinstance(chat.get("id"), str) or not chat["id"]:
+                raise ValueError("Metadata percakapan backup tidak valid.")
+            if chat["id"] in ids:
+                raise ValueError("ID percakapan duplikat dalam backup.")
+            ids.add(chat["id"])
+            title, messages = chat.get("title", "Impor"), chat.get("messages")
+            if not isinstance(title, str) or not isinstance(messages, list) or len(messages) > 2000:
+                raise ValueError("Isi percakapan backup tidak valid.")
+            clean_messages = []
+            for message in messages:
+                if (not isinstance(message, dict) or message.get("role") not in ("user", "assistant")
+                        or not isinstance(message.get("content"), str) or len(message["content"]) > 100000):
+                    raise ValueError("Pesan backup tidak valid.")
+                clean_messages.append({"role": message["role"], "content": message["content"]})
+            total += len(clean_messages)
+            if total > 10000:
+                raise ValueError("Backup melebihi 10.000 pesan.")
+            clean_chats.append({"id": chat["id"], "title": title[:60], "messages": clean_messages,
+                                "pinned": bool(chat.get("pinned", False)),
+                                "project": str(chat.get("project", "Umum"))[:60]})
+        clean[provider] = clean_chats
+    clean_active = {}
+    for provider, chat_id in active.items():
+        if not isinstance(provider, str) or not isinstance(chat_id, str):
+            raise ValueError("Data chat aktif backup tidak valid.")
+        if chat_id not in {chat["id"] for chat in clean.get(provider, [])}:
+            raise ValueError("Chat aktif tidak ditemukan dalam backup.")
+        clean_active[provider] = chat_id
+    return {"version": 2, "provider_conversations": clean, "active_conversations": clean_active}
+
 def image_data_url(filename: str, mime_type: str, raw: bytes) -> str:
     """Validate a small raster image and encode it for OpenAI-compatible vision APIs."""
     import base64
@@ -501,6 +613,8 @@ def validate_cloud_chat_data(data: dict) -> dict:
         known_ids = {chat["id"] for chat in conversations.get(provider, [])}
         if chat_id not in known_ids:
             raise ValueError("Pilihan percakapan aktif tidak ditemukan dalam riwayat Supabase.")
+    if any("project" in chat and (not isinstance(chat["project"], str) or len(chat["project"]) > 60) for chats in conversations.values() for chat in chats):
+        raise ValueError("Nama proyek pada riwayat Supabase tidak valid.")
     system_prompt = data.get("system_prompt", "")
     if not isinstance(system_prompt, str) or len(system_prompt) > 12000:
         raise ValueError("System prompt Supabase tidak valid atau terlalu panjang.")
