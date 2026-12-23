@@ -16,6 +16,7 @@ let currentConversationId = null;
 let currentMessages = [];
 let signingUp = false;
 let sending = false;
+const selectedKnowledgeIds = new Set();
 
 function setStatus(message, good = false) {
   statusNode.textContent = message;
@@ -115,6 +116,82 @@ async function refreshConversations() {
   }
 }
 
+async function loadKnowledge() {
+  const list = document.getElementById("knowledge-list");
+  const feedback = document.getElementById("knowledge-feedback");
+  list.replaceChildren();
+  const docs = await api("/api/knowledge");
+  if (!docs.length) {
+    const empty = document.createElement("p");
+    empty.className = "history-empty";
+    empty.textContent = "Belum ada dokumen. Tambahkan file teks untuk memberi konteks tambahan pada AI.";
+    list.appendChild(empty);
+    return;
+  }
+  for (const doc of docs) {
+    const item = document.createElement("label");
+    item.className = "knowledge-item";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selectedKnowledgeIds.has(doc.id);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedKnowledgeIds.add(doc.id);
+      else selectedKnowledgeIds.delete(doc.id);
+    });
+    const name = document.createElement("span");
+    name.textContent = doc.title;
+    const date = document.createElement("small");
+    date.textContent = new Date(doc.updated_at).toLocaleDateString("id-ID");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Hapus";
+    remove.addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (!window.confirm(`Hapus dokumen "${doc.title}"?`)) return;
+      try {
+        await api(`/api/knowledge/${encodeURIComponent(doc.id)}`, { method: "DELETE" });
+        selectedKnowledgeIds.delete(doc.id);
+        await loadKnowledge();
+      } catch (error) { feedback.textContent = error.message; }
+    });
+    item.append(checkbox, name, date, remove);
+    list.appendChild(item);
+  }
+}
+
+document.getElementById("knowledge-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fileInput = document.getElementById("knowledge-file");
+  const file = fileInput.files?.[0];
+  const feedback = document.getElementById("knowledge-feedback");
+  if (!file) return;
+  if (file.size > 20000) {
+    feedback.textContent = "Ukuran file maksimal 20 KB.";
+    return;
+  }
+  const allowed = /\\.(txt|md|csv|json)$/i.test(file.name);
+  if (!allowed) {
+    feedback.textContent = "Format file belum didukung. Gunakan TXT, MD, CSV, atau JSON.";
+    return;
+  }
+  feedback.textContent = "Membaca dokumen…";
+  try {
+    const content = await file.text();
+    if (!content.trim() || content.length > 20000) throw new Error("Dokumen kosong atau melebihi batas 20.000 karakter.");
+    const title = document.getElementById("knowledge-title").value.trim() || file.name;
+    const saved = await api("/api/knowledge", {
+      method: "POST",
+      body: JSON.stringify({ title, content }),
+    });
+    feedback.textContent = `Dokumen "${saved.title}" berhasil disimpan.`;
+    fileInput.value = "";
+    document.getElementById("knowledge-title").value = "";
+    await loadKnowledge();
+  } catch (error) {
+    feedback.textContent = error.message;
+  }
+});
+
 function openConversation(row) {
   currentConversationId = row.id;
   currentMessages = Array.isArray(row.messages) ? row.messages : [];
@@ -208,9 +285,22 @@ document.getElementById("nav-history").addEventListener("click", () => {
   document.getElementById("history-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
   refreshConversations().catch((error) => setStatus(error.message));
 });
-document.getElementById("nav-knowledge").addEventListener("click", () => {
+document.getElementById("nav-knowledge").addEventListener("click", async () => {
+  if (!session) {
+    authOverlay.hidden = false;
+    authFeedback.textContent = "Login terlebih dahulu untuk membuka Knowledge Base.";
+    return;
+  }
   document.getElementById("page-title").textContent = "Knowledge base";
-  addMessage("assistant", "Modul Knowledge Base sedang disiapkan. Riwayat chat dan autentikasi sudah terhubung.");
+  document.querySelector(".chat-area").hidden = true;
+  document.getElementById("knowledge-panel").hidden = false;
+  try { await loadKnowledge(); }
+  catch (error) { document.getElementById("knowledge-feedback").textContent = error.message; }
+});
+document.getElementById("knowledge-close").addEventListener("click", () => {
+  document.getElementById("knowledge-panel").hidden = true;
+  document.querySelector(".chat-area").hidden = false;
+  document.getElementById("page-title").textContent = "Chat AI";
 });
 document.getElementById("auth-action").addEventListener("click", async () => {
   if (session && supabase) {
@@ -285,7 +375,10 @@ form.addEventListener("submit", async (event) => {
   try {
     const reply = await api("/api/chat", {
       method: "POST",
-      body: JSON.stringify({ messages: currentMessages.slice(-30) }),
+      body: JSON.stringify({
+        messages: currentMessages.slice(-30),
+        knowledge_ids: Array.from(selectedKnowledgeIds).slice(0, 5),
+      }),
     });
     currentMessages.push(reply.message);
     renderMessages();
