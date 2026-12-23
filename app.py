@@ -529,7 +529,10 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
 
     if st.button("Keluar dari akun Supabase", key="supabase_logout"):
         try:
-            auth_cookie_controller.remove(AUTH_COOKIE_NAME, path="/", secure=True, same_site="lax")
+            CookieController(key="myukoosai_auth_cookie_writer").remove(
+                AUTH_COOKIE_NAME, path="/", secure=True, same_site="lax"
+            )
+            time.sleep(0.5)
         except Exception:
             pass
         # Clear account-scoped data so a later login cannot inherit this user's
