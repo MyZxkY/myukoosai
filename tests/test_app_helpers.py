@@ -15,6 +15,7 @@ TARGETS = {
     "format_provider_error",
     "validate_personal_memory",
     "validate_knowledge_documents",
+    "validate_project_instructions",
     "extract_document_text",
     "retrieve_knowledge_context",
     "format_web_sources",
@@ -41,6 +42,7 @@ validate_cloud_chat_data = NAMESPACE["validate_cloud_chat_data"]
 format_provider_error = NAMESPACE["format_provider_error"]
 validate_personal_memory = NAMESPACE["validate_personal_memory"]
 validate_knowledge_documents = NAMESPACE["validate_knowledge_documents"]
+validate_project_instructions = NAMESPACE["validate_project_instructions"]
 extract_document_text = NAMESPACE["extract_document_text"]
 retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
 format_web_sources = NAMESPACE["format_web_sources"]
@@ -66,6 +68,18 @@ def valid_data():
 
 
 class MemoryAndKnowledgeTests(unittest.TestCase):
+    def test_project_instructions_normalize_names_and_text(self):
+        self.assertEqual(
+            validate_project_instructions({"  Project A  ": "  Fokus pada Python  "}),
+            {"Project A": "Fokus pada Python"},
+        )
+
+    def test_project_instructions_reject_oversized_or_invalid_entries(self):
+        with self.assertRaises(ValueError):
+            validate_project_instructions({"Project": "x" * 4001})
+        with self.assertRaises(ValueError):
+            validate_project_instructions({"": "instruksi"})
+
     def test_memory_normalizes_and_deduplicates(self):
         self.assertEqual(
             validate_personal_memory(["  suka   bahasa Indonesia ", "suka bahasa Indonesia"]),
