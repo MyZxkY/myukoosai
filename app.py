@@ -541,7 +541,7 @@ with st.sidebar:
             active_conversation["messages"] = []
             st.rerun()
     st.download_button(
-        "⬇ Backup semua percakapan",
+        "⬇ Backup semua chat provider ini",
         json.dumps({"version": 1, "provider": provider, "conversations": conversations}, ensure_ascii=False, indent=2),
         file_name=f"myukoosai-backup-{provider.lower().replace('.', '').replace(' ', '-')}.json",
         mime="application/json", use_container_width=True,
@@ -551,19 +551,38 @@ with st.sidebar:
         if uploaded_chat is not None and st.button("Impor ke chat baru", key="import_chat_json"):
             try:
                 imported = json.load(uploaded_chat)
-                imported_messages = imported.get("messages") if isinstance(imported, dict) else None
-                if not isinstance(imported_messages, list) or not imported_messages:
-                    raise ValueError("File tidak memiliki daftar messages yang valid.")
-                clean_messages = []
-                for item in imported_messages:
-                    if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
-                        raise ValueError("Format pesan tidak valid. Hanya role user/assistant dan content teks yang didukung.")
-                    clean_messages.append({"role": item["role"], "content": item["content"]})
-                imported_title = str(imported.get("title") or "Impor percakapan")[:60]
-                new_import = {"id": str(uuid.uuid4()), "title": imported_title, "messages": clean_messages}
-                conversations.append(new_import)
-                st.session_state.active_conversations[provider] = new_import["id"]
-                st.success(f"Berhasil mengimpor {len(clean_messages)} pesan.")
+                if not isinstance(imported, dict):
+                    raise ValueError("Struktur file JSON tidak valid.")
+                imported_items = imported.get("conversations")
+                if isinstance(imported_items, list):
+                    restored = []
+                    for conversation in imported_items:
+                        if not isinstance(conversation, dict) or not isinstance(conversation.get("messages"), list):
+                            raise ValueError("Format salah satu percakapan tidak valid.")
+                        clean = []
+                        for item in conversation["messages"]:
+                            if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
+                                raise ValueError("Format pesan tidak valid.")
+                            clean.append({"role": item["role"], "content": item["content"]})
+                        restored.append({"id": str(uuid.uuid4()), "title": str(conversation.get("title") or "Impor percakapan")[:60], "messages": clean, "pinned": bool(conversation.get("pinned", False))})
+                    if not restored:
+                        raise ValueError("Backup tidak berisi percakapan.")
+                    conversations.extend(restored)
+                    st.success(f"Berhasil memulihkan {len(restored)} percakapan.")
+                else:
+                    imported_messages = imported.get("messages")
+                    if not isinstance(imported_messages, list) or not imported_messages:
+                        raise ValueError("File tidak memiliki daftar messages yang valid.")
+                    clean_messages = []
+                    for item in imported_messages:
+                        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
+                            raise ValueError("Format pesan tidak valid.")
+                        clean_messages.append({"role": item["role"], "content": item["content"]})
+                    imported_title = str(imported.get("title") or "Impor percakapan")[:60]
+                    new_import = {"id": str(uuid.uuid4()), "title": imported_title, "messages": clean_messages}
+                    conversations.append(new_import)
+                    st.session_state.active_conversations[provider] = new_import["id"]
+                    st.success(f"Berhasil mengimpor {len(clean_messages)} pesan.")
                 st.rerun()
             except Exception as exc:
                 st.error(f"Gagal mengimpor file: {exc}")
