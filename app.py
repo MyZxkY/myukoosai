@@ -3,7 +3,7 @@ import json
 import os
 import secrets
 import uuid
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from typing import Any
 
 import requests
@@ -291,13 +291,23 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
     if not st.session_state.supabase_auth_data:
         st.markdown("## ✦ MyUkoosAI · Masuk")
         st.caption("Masuk atau buat akun untuk menyimpan riwayat chat secara permanen di Supabase.")
+        # OAuth must return to the public Streamlit deployment, never a local
+        # development host. APP_URL is the explicit production override.
         _app_url = secret("APP_URL")
         if not _app_url:
             try:
                 _app_url = st.context.url.split("?")[0].split("#")[0]
             except Exception:
                 _app_url = ""
-        if _app_url:
+        _parsed_app_url = urlsplit(_app_url) if _app_url else None
+        _valid_app_url = bool(
+            _parsed_app_url
+            and _parsed_app_url.scheme == "https"
+            and _parsed_app_url.hostname
+            and _parsed_app_url.hostname not in {"localhost", "127.0.0.1", "::1"}
+        )
+        if _valid_app_url:
+            _app_url = _app_url.rstrip("/")
             if "google_pkce_verifier" not in st.session_state:
                 st.session_state.google_pkce_verifier = secrets.token_urlsafe(48)
             _google_url = supabase_google_authorize_url(
@@ -306,7 +316,11 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             )
             st.link_button("🌐 Lanjutkan dengan Google", _google_url, use_container_width=True)
         else:
-            st.info("Tambahkan APP_URL di Streamlit Secrets untuk mengaktifkan tombol Google Login.")
+            st.info(
+                "Login Google belum aktif: isi APP_URL di Streamlit Secrets dengan "
+                "URL HTTPS publik aplikasi (contoh: https://nama-app.streamlit.app). "
+                "Jangan gunakan localhost."
+            )
 
         auth_tab_login, auth_tab_signup = st.tabs(["Masuk dengan Email", "Buat akun dengan Email"])
         with auth_tab_login:
