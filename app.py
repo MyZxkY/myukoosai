@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from typing import Any
@@ -202,6 +203,10 @@ if "temperature" not in st.session_state:
     st.session_state.temperature = 0.7
 if "max_tokens" not in st.session_state:
     st.session_state.max_tokens = 2048
+if "model_preferences" not in st.session_state:
+    st.session_state.model_preferences = {}
+if "favorite_models" not in st.session_state:
+    st.session_state.favorite_models = {}
 
 with st.sidebar:
     st.markdown("## ✦ MyUkoosAI")
@@ -289,23 +294,40 @@ if catalog:
     else:
         model_options = {f"{item['name']} · {item['id']}": item["id"] for item in catalog}
 
-top_a, top_b, top_c = st.columns([1.25, 2.6, 1.15])
+top_a, top_b, top_c = st.columns([1.1, 2.8, 1.1])
 with top_a:
     st.metric("Provider aktif", provider)
 with top_b:
     if model_options:
-        labels = list(model_options.keys())
-        default_index = 0
-        if provider == "OpenRouter":
-            default_index = 0
-        selected_label = st.selectbox("Pilih model AI", labels, index=default_index)
+        all_labels = list(model_options.keys())
+        model_search = st.text_input("Cari model", placeholder="Nama model atau provider ID...")
+        favorite_ids = st.session_state.favorite_models.setdefault(provider, [])
+        favorite_only = st.checkbox("Tampilkan favorit saja", value=False, key=f"favorite_only_{provider}")
+        filtered_labels = [label for label in all_labels if model_search.casefold() in label.casefold()]
+        if favorite_only:
+            filtered_labels = [label for label in filtered_labels if model_options[label] in favorite_ids]
+        if not filtered_labels:
+            st.warning("Model tidak ditemukan. Ubah pencarian atau matikan filter favorit.")
+            filtered_labels = all_labels[:1]
+        preferred = st.session_state.model_preferences.get(provider, "openrouter/free" if provider == "OpenRouter" else "")
+        preferred_label = next((label for label in filtered_labels if model_options[label] == preferred), filtered_labels[0])
+        selected_label = st.selectbox("Pilih model AI", filtered_labels, index=filtered_labels.index(preferred_label))
         selected_model = model_options[selected_label]
+        st.session_state.model_preferences[provider] = selected_model
+        is_favorite = selected_model in favorite_ids
+        if st.button("★ Hapus dari favorit" if is_favorite else "☆ Tambahkan ke favorit", key=f"favorite_toggle_{provider}_{selected_model}"):
+            if is_favorite:
+                favorite_ids.remove(selected_model)
+            else:
+                favorite_ids.append(selected_model)
+            st.rerun()
     else:
         selected_model = st.text_input(
             "ID model",
-            value="bw-swift" if provider == "Bangunweb.com" else "openrouter/free",
+            value=st.session_state.model_preferences.get(provider, "bw-swift" if provider == "Bangunweb.com" else "openrouter/free"),
             placeholder="Masukkan ID model",
         )
+        st.session_state.model_preferences[provider] = selected_model
 with top_c:
     st.metric("Model tersedia", len(catalog) if catalog else "—")
 
@@ -492,4 +514,25 @@ with st.sidebar:
         if st.button("🗑 Hapus percakapan", use_container_width=True):
             active_conversation["messages"] = []
             st.rerun()
+    with st.expander("Impor percakapan JSON"):
+        uploaded_chat = st.file_uploader("Pilih file ekspor MyUkoosAI", type=["json"], key="chat_json_import")
+        if uploaded_chat is not None and st.button("Impor ke chat baru", key="import_chat_json"):
+            try:
+                imported = json.load(uploaded_chat)
+                imported_messages = imported.get("messages") if isinstance(imported, dict) else None
+                if not isinstance(imported_messages, list) or not imported_messages:
+                    raise ValueError("File tidak memiliki daftar messages yang valid.")
+                clean_messages = []
+                for item in imported_messages:
+                    if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
+                        raise ValueError("Format pesan tidak valid. Hanya role user/assistant dan content teks yang didukung.")
+                    clean_messages.append({"role": item["role"], "content": item["content"]})
+                imported_title = str(imported.get("title") or "Impor percakapan")[:60]
+                new_import = {"id": str(uuid.uuid4()), "title": imported_title, "messages": clean_messages}
+                conversations.append(new_import)
+                st.session_state.active_conversations[provider] = new_import["id"]
+                st.success(f"Berhasil mengimpor {len(clean_messages)} pesan.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Gagal mengimpor file: {exc}")
     st.caption("MyUkoosAI · made for curious minds")
