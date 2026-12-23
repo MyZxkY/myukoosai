@@ -5,12 +5,12 @@ Multi-provider AI chat berbasis Streamlit. Pilih provider terlebih dahulu, lalu 
 ## Provider
 
 - **Bangunweb.com** — OpenAI-compatible API: `https://router.bangunweb.com/v1`. Katalog model publik dimuat otomatis dari `GET /v1/models`; tersedia fallback gateway `https://router-cf.bangunweb.com/v1` untuk permintaan chat.
-- **XemaruX.com** — API endpoint `https://ai.xemarux.com/v1` (sesuai informasi landing page XemaruX). Katalog model dimuat dari `/models`; chat memakai endpoint OpenAI-compatible `/chat/completions`.
+- **OpenRouter** — API: `https://openrouter.ai/api/v1`. Katalog model dimuat dari endpoint `/models` menggunakan API key OpenRouter. Pilih model dari daftar yang tersedia atau masukkan ID model secara manual.
 
 ## Fitur
 
 - Pilihan provider dan model terpisah.
-- Katalog model Bangunweb otomatis, termasuk label tier dan info konteks bila tersedia.
+- Katalog model Bangunweb dan OpenRouter.
 - Input ID model manual jika katalog provider tidak dapat dimuat.
 - Streaming jawaban AI.
 - Riwayat percakapan terpisah untuk setiap provider.
@@ -31,8 +31,7 @@ Atur di Streamlit Cloud → App settings → Secrets:
 
 ```toml
 BANGUNWEB_API_KEY = "..."
-XEMARUX_API_KEY = "..."
-XEMARUX_BASE_URL = "https://ai.xemarux.com/v1"
+OPENROUTER_API_KEY = "..."
 ```
 
 Jangan commit file `.streamlit/secrets.toml` atau membagikan API key. File contoh tersedia di `.streamlit/secrets.toml.example`.
