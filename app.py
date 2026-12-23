@@ -1416,14 +1416,14 @@ with chat_tab:
             st.session_state.active_conversations[provider] = chat_labels[chosen_label]
             st.rerun()
     with st.expander("Kelola chat ini"):
-    project_name = st.text_input(
-        "Workspace / proyek chat", value=active_conversation.get("project", "Umum"),
-        max_chars=60, key=f"project_{provider}_{active_conversation['id']}",
-        help="Kelompokkan chat berdasarkan proyek. Nama proyek ikut tersimpan di cloud dan backup.",
-    )
-    if st.button("Simpan workspace", key=f"save_project_{provider}_{active_conversation['id']}", use_container_width=True):
-        active_conversation["project"] = project_name.strip()[:60] or "Umum"
-        st.rerun()
+        project_name = st.text_input(
+            "Workspace / proyek chat", value=active_conversation.get("project", "Umum"),
+            max_chars=60, key=f"project_{provider}_{active_conversation['id']}",
+            help="Kelompokkan chat berdasarkan proyek. Nama proyek ikut tersimpan di cloud dan backup.",
+        )
+        if st.button("Simpan workspace", key=f"save_project_{provider}_{active_conversation['id']}", use_container_width=True):
+            active_conversation["project"] = project_name.strip()[:60] or "Umum"
+            st.rerun()
         renamed = st.text_input(
             "Nama percakapan",
             value=active_conversation["title"][:60],
@@ -1439,7 +1439,7 @@ with chat_tab:
             active_conversation["pinned"] = not active_conversation.get("pinned", False)
             st.rerun()
         if st.button("Duplikat chat", key=f"duplicate_chat_{provider}_{active_conversation['id']}"):
-            duplicate = {"id": str(uuid.uuid4()), "title": (active_conversation["title"] + " (salinan)")[:60], "messages": [dict(item) for item in messages], "pinned": False}
+            duplicate = {"id": str(uuid.uuid4()), "title": (active_conversation["title"] + " (salinan)")[:60], "project": active_conversation.get("project", "Umum"), "messages": [dict(item) for item in messages], "pinned": False}
             conversations.append(duplicate)
             st.session_state.active_conversations[provider] = duplicate["id"]
             st.rerun()
@@ -1490,7 +1490,8 @@ with chat_tab:
     for message in visible_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
-        for message_index, chat_message in enumerate(visible_messages):
+    if not search_query.strip():
+        for message_index, chat_message in enumerate(messages):
             if chat_message.get("role") == "user":
                 with st.expander(f"✏️ Edit & cabangkan pesan #{message_index + 1}"):
                     edited_prompt = st.text_area(
