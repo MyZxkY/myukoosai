@@ -15,30 +15,47 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000 --reload
 Open http://127.0.0.1:8000. The liveness endpoint is
 http://127.0.0.1:8000/api/health.
 
-For a hosted service, run:
+## Configure the authenticated chat API
+
+Set these values as server-side environment variables in the hosting platform.
+Do not commit secrets or place provider keys in browser JavaScript.
+
+- `SUPABASE_URL`: project URL.
+- `SUPABASE_PUBLISHABLE_KEY`: Supabase publishable key (or legacy `SUPABASE_ANON_KEY`).
+- `AI_PROVIDER`: `openrouter` (default) or `bangunweb`.
+- `AI_MODEL`: a model identifier enabled for the selected provider.
+- `OPENROUTER_API_KEY` or `BANGUNWEB_API_KEY`: server-side provider key.
+- `AI_BASE_URL`: optional override for an OpenAI-compatible provider endpoint.
+
+The `POST /api/chat` endpoint requires an `Authorization: Bearer <Supabase access token>`
+header. It validates that token against Supabase Auth before forwarding messages
+to the configured provider. The API limits requests to 30 messages, 12,000
+characters per message, and 2,048 generated tokens. Provider credentials remain
+on the server. The endpoint currently returns a non-streaming response.
+
+Example request (replace the token and use a model configured on the server):
 
 ```bash
-uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}
+curl http://127.0.0.1:8000/api/chat \
+  -H "Authorization: Bearer YOUR_SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Halo!"}]}'
 ```
-
-Set provider credentials only as server-side environment variables or platform
-secrets. Never put provider keys or Supabase service-role keys in frontend
-JavaScript, HTML, or CSS.
 
 ## Migration status
 
 - [x] FastAPI application foundation
 - [x] Static HTML/CSS/JavaScript shell
-- [x] Same-origin static asset serving
-- [x] Basic browser security headers
-- [x] API health check and automated smoke-level unit tests
-- [ ] Supabase JWT verification and user-scoped data access
-- [ ] Chat/model provider API with server-side secret handling
+- [x] Same-origin static asset serving and browser security headers
+- [x] API health check and automated tests
+- [x] Authenticated chat API with Supabase Auth token verification
+- [x] Server-side OpenRouter/Bangunweb provider adapter
+- [ ] Browser login/session UI and token refresh
+- [ ] Connect the frontend composer to the authenticated chat endpoint
 - [ ] Conversation history, preferences, memory, and knowledge-base APIs
-- [ ] Login, refresh, logout, and session persistence
 - [ ] Uploads, voice, image, and remaining workspace features
 - [ ] End-to-end tests and production deployment
 
-Do not switch the production URL to this shell until the remaining items are
-implemented and verified. The current frontend intentionally does not pretend
-that model chat, login, or cloud history are connected.
+Do not switch the production URL to this shell until the browser auth flow,
+frontend chat integration, remaining features, and production deployment are
+implemented and verified. The existing Streamlit app has not been replaced.
