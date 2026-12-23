@@ -12,6 +12,7 @@ TARGETS = {
     "normalize_chat_title",
     "deduplicate_models",
     "validate_cloud_chat_data",
+    "format_provider_error",
 }
 FUNCTIONS = [
     node for node in TREE.body
@@ -26,6 +27,7 @@ exec(compile(ast.Module(body=FUNCTIONS, type_ignores=[]), str(APP_PATH), "exec")
 normalize_chat_title = NAMESPACE["normalize_chat_title"]
 deduplicate_models = NAMESPACE["deduplicate_models"]
 validate_cloud_chat_data = NAMESPACE["validate_cloud_chat_data"]
+format_provider_error = NAMESPACE["format_provider_error"]
 
 
 def valid_data():
@@ -39,6 +41,26 @@ def valid_data():
         },
         "active_conversations": {"OpenRouter": "chat-1"},
     }
+
+
+class ProviderErrorTests(unittest.TestCase):
+    class FakeError(Exception):
+        def __init__(self, status_code=None):
+            super().__init__("private provider detail")
+            self.status_code = status_code
+
+    def test_maps_authentication_failure(self):
+        self.assertIn("API key", format_provider_error(self.FakeError(401)))
+
+    def test_maps_rate_limit(self):
+        self.assertIn("kuota", format_provider_error(self.FakeError(429)))
+
+    def test_maps_server_failure(self):
+        self.assertIn("Server provider", format_provider_error(self.FakeError(503)))
+
+    def test_does_not_echo_raw_exception_details(self):
+        result = format_provider_error(self.FakeError(500))
+        self.assertNotIn("private provider detail", result)
 
 
 class ChatTitleTests(unittest.TestCase):
