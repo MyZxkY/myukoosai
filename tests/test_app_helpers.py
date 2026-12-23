@@ -19,6 +19,8 @@ TARGETS = {
     "retrieve_knowledge_context",
     "format_web_sources",
     "image_data_url",
+    "speech_player_html",
+    "build_all_chat_backup",
 }
 FUNCTIONS = [
     node for node in TREE.body
@@ -40,6 +42,8 @@ extract_document_text = NAMESPACE["extract_document_text"]
 retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
 format_web_sources = NAMESPACE["format_web_sources"]
 image_data_url = NAMESPACE["image_data_url"]
+speech_player_html = NAMESPACE["speech_player_html"]
+build_all_chat_backup = NAMESPACE["build_all_chat_backup"]
 
 
 def valid_data():
