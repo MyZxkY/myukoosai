@@ -175,6 +175,7 @@ def validate_cloud_chat_data(data: dict) -> dict:
     active = data.get("active_conversations", {})
     if not isinstance(conversations, dict) or not isinstance(active, dict):
         raise ValueError("Struktur riwayat chat Supabase tidak valid.")
+    total_messages = 0
     for provider, chats in conversations.items():
         if not isinstance(provider, str) or not isinstance(chats, list):
             raise ValueError("Daftar percakapan Supabase tidak valid.")
@@ -184,15 +185,19 @@ def validate_cloud_chat_data(data: dict) -> dict:
             if not isinstance(chat.get("id"), str) or not isinstance(chat.get("title"), str):
                 raise ValueError("Identitas percakapan Supabase tidak valid.")
             messages = chat.get("messages")
-            if not isinstance(messages, list):
-                raise ValueError("Isi percakapan Supabase tidak valid.")
+            if not isinstance(messages, list) or len(messages) > 2000:
+                raise ValueError("Isi percakapan Supabase tidak valid atau melebihi 2.000 pesan.")
+            total_messages += len(messages)
+            if total_messages > 10000:
+                raise ValueError("Riwayat Supabase melebihi batas 10.000 pesan.")
             for message in messages:
                 if (
                     not isinstance(message, dict)
                     or message.get("role") not in ("user", "assistant")
                     or not isinstance(message.get("content"), str)
+                    or len(message["content"]) > 100000
                 ):
-                    raise ValueError("Ada pesan chat Supabase dengan format tidak valid.")
+                    raise ValueError("Ada pesan chat Supabase yang tidak valid atau melebihi 100.000 karakter.")
     if any(not isinstance(provider, str) or not isinstance(chat_id, str) for provider, chat_id in active.items()):
         raise ValueError("Pilihan percakapan aktif Supabase tidak valid.")
     return data
