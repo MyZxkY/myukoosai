@@ -16,6 +16,7 @@ TARGETS = {
     "validate_personal_memory",
     "validate_knowledge_documents",
     "validate_project_instructions",
+    "extract_auth_cookie_value",
     "extract_document_text",
     "retrieve_knowledge_context",
     "format_web_sources",
@@ -43,6 +44,7 @@ format_provider_error = NAMESPACE["format_provider_error"]
 validate_personal_memory = NAMESPACE["validate_personal_memory"]
 validate_knowledge_documents = NAMESPACE["validate_knowledge_documents"]
 validate_project_instructions = NAMESPACE["validate_project_instructions"]
+extract_auth_cookie_value = NAMESPACE["extract_auth_cookie_value"]
 extract_document_text = NAMESPACE["extract_document_text"]
 retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
 format_web_sources = NAMESPACE["format_web_sources"]
@@ -68,6 +70,33 @@ def valid_data():
 
 
 class MemoryAndKnowledgeTests(unittest.TestCase):
+    def test_auth_cookie_prefers_live_browser_cookie(self):
+        self.assertEqual(
+            extract_auth_cookie_value(
+                {"myukoosai_remember": "browser-token"},
+                {"myukoosai_remember": "request-token"},
+                "myukoosai_remember",
+            ),
+            "browser-token",
+        )
+
+    def test_auth_cookie_falls_back_to_initial_request(self):
+        self.assertEqual(
+            extract_auth_cookie_value(
+                {}, {"myukoosai_remember": "request-token"}, "myukoosai_remember"
+            ),
+            "request-token",
+        )
+
+    def test_auth_cookie_ignores_invalid_values(self):
+        self.assertIsNone(
+            extract_auth_cookie_value(
+                {"myukoosai_remember": None},
+                {"myukoosai_remember": 42},
+                "myukoosai_remember",
+            )
+        )
+
     def test_project_instructions_normalize_names_and_text(self):
         self.assertEqual(
             validate_project_instructions({"  Project A  ": "  Fokus pada Python  "}),
