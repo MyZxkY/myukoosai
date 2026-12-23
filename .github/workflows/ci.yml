@@ -24,6 +24,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Check Python syntax
-        run: python -m py_compile app.py
+        run: python -m py_compile app.py api/main.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
