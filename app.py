@@ -328,6 +328,78 @@ def format_web_sources(results: list[dict[str, str]]) -> str:
     )
 
 
+
+def speech_player_html(text: str) -> str:
+    """Build a browser-native speech player with safely encoded answer text."""
+    import json
+    safe_text = json.dumps(str(text)[:20000], ensure_ascii=False)
+    safe_text = safe_text.replace("<", "\\\\u003c").replace(">", "\\\\u003e").replace("&", "\\\\u0026")
+    return f"""<!doctype html>
+<html><body style="margin:0;font-family:system-ui,sans-serif;background:transparent;color:inherit">
+<button id="speak" type="button" style="padding:8px 12px;border:1px solid #64748b;border-radius:10px;background:transparent;color:inherit;cursor:pointer">🔊 Bacakan jawaban</button>
+<script>
+(() => {{
+  const button = document.getElementById('speak');
+  const content = {safe_text};
+  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {{
+    button.disabled = true; button.textContent = 'Audio tidak didukung browser'; return;
+  }}
+  let speaking = false;
+  button.addEventListener('click', () => {{
+    if (speaking) {{ window.speechSynthesis.cancel(); speaking = false; button.textContent = '🔊 Bacakan jawaban'; return; }}
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = 'id-ID';
+    utterance.onstart = () => {{ speaking = true; button.textContent = '⏹ Hentikan suara'; }};
+    utterance.onend = utterance.onerror = () => {{ speaking = false; button.textContent = '🔊 Bacakan jawaban'; }};
+    window.speechSynthesis.speak(utterance);
+  }});
+}})();
+</script></body></html>"""
+
+
+def build_all_chat_backup(provider_conversations: dict, active_conversations: dict) -> dict:
+    """Create a portable, provider-wide chat backup without credentials or runtime state."""
+    if not isinstance(provider_conversations, dict) or not isinstance(active_conversations, dict):
+        raise ValueError("Data percakapan tidak valid.")
+    clean = {}
+    total = 0
+    for provider, chats in provider_conversations.items():
+        if not isinstance(provider, str) or not isinstance(chats, list) or len(chats) > 500:
+            raise ValueError("Format riwayat provider tidak valid.")
+        clean_chats = []
+        seen = set()
+        for chat in chats:
+            if not isinstance(chat, dict) or not isinstance(chat.get("id"), str) or not chat["id"]:
+                raise ValueError("Metadata percakapan tidak valid.")
+            if chat["id"] in seen:
+                raise ValueError("ID percakapan duplikat.")
+            seen.add(chat["id"])
+            title = chat.get("title", "Percakapan")
+            messages = chat.get("messages")
+            if not isinstance(title, str) or not isinstance(messages, list) or len(messages) > 2000:
+                raise ValueError("Isi percakapan tidak valid.")
+            clean_messages = []
+            for message in messages:
+                if (not isinstance(message, dict) or message.get("role") not in ("user", "assistant")
+                        or not isinstance(message.get("content"), str) or len(message["content"]) > 100000):
+                    raise ValueError("Pesan percakapan tidak valid.")
+                clean_messages.append({"role": message["role"], "content": message["content"]})
+            total += len(clean_messages)
+            if total > 10000:
+                raise ValueError("Backup melebihi batas 10.000 pesan.")
+            clean_chats.append({"id": chat["id"], "title": title[:60], "messages": clean_messages,
+                                "pinned": bool(chat.get("pinned", False))})
+        clean[provider] = clean_chats
+    valid_active = {}
+    for provider, chat_id in active_conversations.items():
+        if not isinstance(provider, str) or not isinstance(chat_id, str):
+            raise ValueError("Pilihan chat aktif tidak valid.")
+        if chat_id not in {chat["id"] for chat in clean.get(provider, [])}:
+            raise ValueError("Chat aktif tidak ditemukan dalam backup.")
+        valid_active[provider] = chat_id
+    return {"version": 2, "provider_conversations": clean, "active_conversations": valid_active}
+
 def image_data_url(filename: str, mime_type: str, raw: bytes) -> str:
     """Validate a small raster image and encode it for OpenAI-compatible vision APIs."""
     import base64
@@ -1289,6 +1361,9 @@ with chat_tab:
     for message in visible_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+
+    if messages and messages[-1]["role"] == "assistant" and not search_query.strip():
+        st.components.v1.html(speech_player_html(messages[-1]["content"]), height=52, scrolling=False)
 
     if messages and messages[-1]["role"] == "assistant":
         if st.button("↻ Buat ulang jawaban terakhir", key=f"regenerate_{provider}_{active_conversation['id']}"):
