@@ -298,7 +298,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
         st.caption("Masuk atau buat akun untuk menyimpan riwayat chat secara permanen di Supabase.")
         # Use the explicit production URL first. Streamlit's runtime URL can
         # report an alias/legacy hostname when an app has been renamed.
-        _app_url = secret("APP_URL") or "https://myukoosaii.streamlit.app"
+        _app_url = secret("APP_URL") or "https://myiamenakso.streamlit.app"
         if not secret("APP_URL"):
             try:
                 _runtime_url = st.context.url.split("?")[0].split("#")[0]
