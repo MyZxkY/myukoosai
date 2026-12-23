@@ -40,6 +40,42 @@ def secret(name: str, default: str = "") -> str:
     return str(value or "").strip()
 
 
+
+
+def supabase_request(path: str, api_key: str, access_token: str, method: str = "GET", payload: dict | None = None):
+    headers = {
+        "apikey": api_key,
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }
+    response = requests.request(
+        method,
+        path,
+        headers=headers,
+        json=payload,
+        params={"on_conflict": "user_id"} if method == "POST" else None,
+        timeout=20,
+    )
+    response.raise_for_status()
+    return response.json() if response.content else None
+
+
+def supabase_auth(base_url: str, anon_key: str, endpoint: str, payload: dict):
+    response = requests.post(
+        f"{base_url.rstrip('/')}/auth/v1/{endpoint}",
+        headers={"apikey": anon_key, "Content-Type": "application/json"},
+        json=payload,
+        timeout=20,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def supabase_table_url(base_url: str) -> str:
+    return f"{base_url.rstrip('/')}/rest/v1/myukoosai_user_data"
+
+
+
 def models_endpoint(base_url: str) -> str:
     return base_url.rstrip("/") + "/models"
 
@@ -197,6 +233,53 @@ if "provider_chats" in st.session_state:
         if old_provider not in st.session_state.provider_conversations:
             st.session_state.provider_conversations[old_provider] = [{"id": str(uuid.uuid4()), "title": "Percakapan lama", "messages": old_messages}]
             st.session_state.active_conversations[old_provider] = st.session_state.provider_conversations[old_provider][0]["id"]
+
+
+# Supabase authentication: each account only accesses its own database row.
+SUPABASE_URL = secret("SUPABASE_URL")
+SUPABASE_ANON_KEY = secret("SUPABASE_ANON_KEY")
+if SUPABASE_URL and SUPABASE_ANON_KEY:
+    if "supabase_auth_data" not in st.session_state:
+        st.session_state.supabase_auth_data = None
+    if not st.session_state.supabase_auth_data:
+        st.markdown("## ✦ MyUkoosAI · Masuk")
+        st.caption("Masuk atau buat akun untuk menyimpan riwayat chat secara permanen di Supabase.")
+        auth_tab_login, auth_tab_signup = st.tabs(["Masuk", "Buat akun"])
+        with auth_tab_login:
+            with st.form("supabase_login_form"):
+                login_email = st.text_input("Email", key="sb_login_email")
+                login_password = st.text_input("Password", type="password", key="sb_login_password")
+                login_submit = st.form_submit_button("Masuk", use_container_width=True)
+            if login_submit:
+                try:
+                    auth = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "token?grant_type=password", {"email": login_email.strip(), "password": login_password})
+                    st.session_state.supabase_auth_data = auth
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Gagal masuk: {exc}")
+        with auth_tab_signup:
+            with st.form("supabase_signup_form"):
+                signup_email = st.text_input("Email", key="sb_signup_email")
+                signup_password = st.text_input("Password (minimal 6 karakter)", type="password", key="sb_signup_password")
+                signup_submit = st.form_submit_button("Buat akun", use_container_width=True)
+            if signup_submit:
+                try:
+                    result = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "signup", {"email": signup_email.strip(), "password": signup_password})
+                    if result.get("access_token"):
+                        st.session_state.supabase_auth_data = result
+                        st.rerun()
+                    else:
+                        st.success("Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.")
+                except Exception as exc:
+                    st.error(f"Gagal membuat akun: {exc}")
+        st.info("Supabase belum terkonfigurasi? Tambahkan SUPABASE_URL dan SUPABASE_ANON_KEY di Streamlit Secrets.")
+        st.stop()
+    if st.button("Keluar dari akun Supabase", key="supabase_logout"):
+        st.session_state.pop("supabase_auth_data", None)
+        st.session_state.pop("supabase_loaded_user", None)
+        st.rerun()
+
+
 if "system_prompt" not in st.session_state:
     st.session_state.system_prompt = PROMPT_PRESETS["Asisten umum"]
 if "temperature" not in st.session_state:
@@ -209,6 +292,42 @@ if "favorite_models" not in st.session_state:
     st.session_state.favorite_models = {}
 if "custom_prompts" not in st.session_state:
     st.session_state.custom_prompts = {}
+
+
+
+# Load cloud data once per signed-in account.
+if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_data"):
+    _auth = st.session_state.supabase_auth_data
+    _user = _auth.get("user") or {}
+    _user_id = _user.get("id")
+    _access_token = _auth.get("access_token", "")
+    if _user_id and st.session_state.get("supabase_loaded_user") != _user_id:
+        try:
+            _headers = {"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {_access_token}"}
+            _response = requests.get(
+                supabase_table_url(SUPABASE_URL),
+                headers=_headers,
+                params={"select": "data", "user_id": f"eq.{_user_id}", "limit": "1"},
+                timeout=20,
+            )
+            _response.raise_for_status()
+            _rows = _response.json()
+            if _rows:
+                _cloud = _rows[0].get("data") or {}
+                if isinstance(_cloud.get("provider_conversations"), dict):
+                    st.session_state.provider_conversations = _cloud["provider_conversations"]
+                if isinstance(_cloud.get("active_conversations"), dict):
+                    st.session_state.active_conversations = _cloud["active_conversations"]
+                for _key in ("model_preferences", "favorite_models", "custom_prompts"):
+                    if isinstance(_cloud.get(_key), dict):
+                        st.session_state[_key] = _cloud[_key]
+                if isinstance(_cloud.get("system_prompt"), str):
+                    st.session_state.system_prompt = _cloud["system_prompt"]
+            st.session_state.supabase_loaded_user = _user_id
+        except Exception as _exc:
+            st.error(f"Tidak bisa memuat data Supabase: {_exc}")
+            st.stop()
+
 
 with st.sidebar:
     st.markdown("## ✦ MyUkoosAI")
@@ -587,3 +706,38 @@ with st.sidebar:
             except Exception as exc:
                 st.error(f"Gagal mengimpor file: {exc}")
     st.caption("MyUkoosAI · made for curious minds")
+
+
+# Persist chat history and preferences to the authenticated user's Supabase row.
+if SUPABASE_URL and SUPABASE_ANON_KEY and st.session_state.get("supabase_auth_data"):
+    _auth = st.session_state.supabase_auth_data
+    _user = _auth.get("user") or {}
+    _user_id = _user.get("id")
+    _access_token = _auth.get("access_token", "")
+    if _user_id and st.session_state.get("supabase_loaded_user") == _user_id:
+        _cloud_data = {
+            "provider_conversations": st.session_state.provider_conversations,
+            "active_conversations": st.session_state.active_conversations,
+            "model_preferences": st.session_state.model_preferences,
+            "favorite_models": st.session_state.favorite_models,
+            "custom_prompts": st.session_state.custom_prompts,
+            "system_prompt": st.session_state.system_prompt,
+        }
+        try:
+            _headers = {
+                "apikey": SUPABASE_ANON_KEY,
+                "Authorization": f"Bearer {_access_token}",
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal",
+            }
+            _save = requests.post(
+                supabase_table_url(SUPABASE_URL),
+                headers=_headers,
+                params={"on_conflict": "user_id"},
+                json={"user_id": _user_id, "data": _cloud_data},
+                timeout=20,
+            )
+            _save.raise_for_status()
+            st.caption("☁️ Data tersimpan di Supabase.")
+        except Exception as _exc:
+            st.warning(f"Gagal menyimpan ke Supabase: {_exc}")
