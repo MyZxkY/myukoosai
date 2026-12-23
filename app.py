@@ -1592,6 +1592,20 @@ with st.sidebar:
         file_name=f"myukoosai-backup-{provider.lower().replace('.', '').replace(' ', '-')}.json",
         mime="application/json", use_container_width=True,
     )
+    try:
+        all_provider_backup = build_all_chat_backup(
+            st.session_state.provider_conversations,
+            st.session_state.active_conversations,
+        )
+        st.download_button(
+            "⬇ Backup seluruh provider",
+            json.dumps(all_provider_backup, ensure_ascii=False, indent=2),
+            file_name="myukoosai-backup-semua-provider.json",
+            mime="application/json", use_container_width=True,
+            help="Mencadangkan riwayat Bangunweb.com dan OpenRouter sekaligus. Tidak menyertakan API key atau token login.",
+        )
+    except ValueError as backup_exc:
+        st.warning(f"Backup seluruh provider belum bisa dibuat: {backup_exc}")
     with st.expander("Impor percakapan JSON"):
         uploaded_chat = st.file_uploader("Pilih file ekspor MyUkoosAI", type=["json"], key="chat_json_import")
         if uploaded_chat is not None and st.button("Impor ke chat baru", key="import_chat_json"):
