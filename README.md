@@ -89,3 +89,20 @@ grant select, insert, update on public.myukoosai_user_data to authenticated;
 ## Deploy
 
 Hubungkan repository ini ke Streamlit Community Cloud dan pilih `app.py` sebagai main file.
+
+
+## Login dengan Google (opsional)
+
+Aplikasi mendukung Google OAuth melalui Supabase Auth dengan alur PKCE. Login email tetap tersedia.
+
+1. Di Streamlit Cloud Secrets, tambahkan URL publik aplikasi:
+   `APP_URL = "https://alamat-aplikasi-kamu.streamlit.app"`
+2. Buka Supabase Dashboard → **Authentication → Sign In / Providers → Google** dan aktifkan Google.
+3. Di [Google Cloud Console](https://console.cloud.google.com/), buat OAuth Client ID bertipe **Web application**.
+4. Pada **Authorized JavaScript origins**, masukkan URL aplikasi Streamlit (origin saja).
+5. Pada **Authorized redirect URIs**, masukkan callback URL yang ditampilkan pada pengaturan Google provider Supabase, biasanya `https://PROJECT_REF.supabase.co/auth/v1/callback`.
+6. Salin Google Client ID dan Client Secret ke pengaturan Google provider di Supabase, lalu simpan.
+7. Di Supabase **Authentication → URL Configuration → Redirect URLs**, tambahkan URL yang sama persis dengan `APP_URL`.
+8. Restart aplikasi. Tombol **Lanjutkan dengan Google** akan muncul di halaman login.
+
+Jangan masukkan Google Client Secret ke GitHub atau Streamlit Secrets; simpan di pengaturan provider Google pada Supabase. Dokumentasi: [Supabase Sign in with Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
