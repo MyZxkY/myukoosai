@@ -5,12 +5,17 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from api.main import FRONTEND_DIR, app, health_check, web_home
+from api.main import (
+    FRONTEND_DIR, app, health_check, verify_supabase_access_token, web_home
+)
 
 client = TestClient(app)
 
 
 class ApiTests(unittest.TestCase):
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
     def test_health_endpoint_payload(self):
         self.assertEqual(health_check(), {
             "status": "ok", "service": "myukoosai-api", "version": app.version
@@ -41,14 +46,16 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 401)
 
-    @patch("api.main.create_ai_reply", return_value={"role": "assistant", "content": "Hai!"})
-    @patch("api.main.verify_supabase_access_token", return_value={"id": "verified-user"})
-    def test_chat_uses_verified_identity(self, _auth, _ai):
-        response = client.post(
-            "/api/chat",
-            json={"messages": [{"role": "user", "content": "Halo"}]},
-            headers={"Authorization": "Bearer verified-token"},
-        )
+    def test_chat_uses_verified_identity(self):
+        app.dependency_overrides[verify_supabase_access_token] = lambda: {"id": "verified-user"}
+        with patch("api.main.create_ai_reply", return_value={
+            "role": "assistant", "content": "Hai!"
+        }):
+            response = client.post(
+                "/api/chat",
+                json={"messages": [{"role": "user", "content": "Halo"}]},
+                headers={"Authorization": "Bearer verified-token"},
+            )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["user_id"], "verified-user")
         self.assertEqual(response.json()["message"]["content"], "Hai!")
