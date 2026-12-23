@@ -1,52 +1,304 @@
 const statusNode = document.getElementById("api-status");
 const form = document.getElementById("composer");
 const promptBox = document.getElementById("prompt");
-const messages = document.getElementById("messages");
+const messagesNode = document.getElementById("messages");
 const welcome = document.getElementById("welcome");
+const authOverlay = document.getElementById("auth-overlay");
+const authForm = document.getElementById("auth-form");
+const authFeedback = document.getElementById("auth-feedback");
+const authSwitch = document.getElementById("auth-switch");
+const authSubmit = document.getElementById("auth-submit");
+const historyList = document.getElementById("history-list");
+
+let supabase = null;
+let session = null;
+let currentConversationId = null;
+let currentMessages = [];
+let signingUp = false;
+let sending = false;
+
+function setStatus(message, good = false) {
+  statusNode.textContent = message;
+  document.querySelector(".status-dot").style.background = good ? "#62d6a2" : "#e4b65b";
+}
+
+async function api(path, options = {}) {
+  if (!session?.access_token) throw new Error("Sesi login tidak tersedia. Silakan masuk kembali.");
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", `Bearer ${session.access_token}`);
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await fetch(path, { ...options, headers });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "Permintaan gagal diproses.");
+  return data;
+}
+
+function renderMessages() {
+  messagesNode.replaceChildren();
+  welcome.hidden = currentMessages.length > 0;
+  for (const message of currentMessages) {
+    const item = document.createElement("div");
+    item.className = `message ${message.role === "user" ? "user" : "assistant"}`;
+    item.textContent = message.content;
+    messagesNode.appendChild(item);
+  }
+  messagesNode.scrollTop = messagesNode.scrollHeight;
+}
+
+function addMessage(role, content) {
+  currentMessages.push({ role, content });
+  renderMessages();
+}
+
+function setAuthenticatedUi() {
+  const loggedIn = Boolean(session?.access_token);
+  authOverlay.hidden = loggedIn;
+  document.getElementById("user-email").textContent = loggedIn ? (session.user?.email || "Akun aktif") : "";
+  const authAction = document.getElementById("auth-action");
+  authAction.textContent = loggedIn ? "↪" : "U";
+  authAction.setAttribute("aria-label", loggedIn ? "Keluar" : "Login");
+  document.getElementById("composer-hint").textContent = loggedIn
+    ? "MyUkoosAI · Riwayat tersimpan otomatis"
+    : "Login untuk mulai menggunakan MyUkoosAI";
+  promptBox.disabled = !loggedIn;
+  document.getElementById("send-button").disabled = !loggedIn;
+  if (!loggedIn) {
+    setStatus("Menunggu login");
+    historyList.replaceChildren();
+    const empty = document.createElement("p");
+    empty.className = "history-empty";
+    empty.textContent = "Login untuk melihat riwayat.";
+    historyList.appendChild(empty);
+  }
+}
+
+async function refreshConversations() {
+  if (!session?.access_token) return;
+  const rows = await api("/api/conversations");
+  historyList.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "history-empty";
+    empty.textContent = "Belum ada percakapan.";
+    historyList.appendChild(empty);
+    return;
+  }
+  for (const row of rows) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "history-row";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "history-item";
+    open.classList.toggle("active", row.id === currentConversationId);
+    const title = document.createElement("span");
+    title.textContent = row.title || "Percakapan baru";
+    open.appendChild(title);
+    open.addEventListener("click", () => openConversation(row));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "history-delete";
+    remove.textContent = "×";
+    remove.title = "Hapus percakapan";
+    remove.setAttribute("aria-label", `Hapus ${row.title || "percakapan"}`);
+    remove.addEventListener("click", async () => {
+      if (!window.confirm("Hapus percakapan ini secara permanen?")) return;
+      try {
+        await api(`/api/conversations/${encodeURIComponent(row.id)}`, { method: "DELETE" });
+        if (currentConversationId === row.id) startNewChat();
+        await refreshConversations();
+      } catch (error) {
+        authFeedback.textContent = error.message;
+      }
+    });
+    wrapper.append(open, remove);
+    historyList.appendChild(wrapper);
+  }
+}
+
+function openConversation(row) {
+  currentConversationId = row.id;
+  currentMessages = Array.isArray(row.messages) ? row.messages : [];
+  renderMessages();
+  refreshConversations().catch((error) => setStatus(error.message));
+}
+
+function startNewChat() {
+  currentConversationId = null;
+  currentMessages = [];
+  renderMessages();
+  promptBox.value = "";
+  promptBox.focus();
+  refreshConversations().catch(() => {});
+}
+
+async function persistConversation() {
+  const messages = currentMessages.slice(-100);
+  const title = (messages.find((item) => item.role === "user")?.content || "Percakapan baru").slice(0, 150);
+  const saved = await api("/api/conversations", {
+    method: "POST",
+    body: JSON.stringify({ id: currentConversationId, title, messages }),
+  });
+  currentConversationId = saved.id;
+  await refreshConversations();
+}
 
 async function checkApi() {
   try {
     const response = await fetch("/api/health", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("Backend belum tersedia");
     const data = await response.json();
-    statusNode.textContent = data.status === "ok" ? "Backend terhubung" : "Backend bermasalah";
-    document.querySelector(".status-dot").style.background = data.status === "ok" ? "#62d6a2" : "#e4b65b";
+    setStatus(data.status === "ok" ? "Backend terhubung" : "Backend bermasalah", data.status === "ok");
   } catch {
-    statusNode.textContent = "Backend belum terhubung";
+    setStatus("Backend belum terhubung");
   }
 }
 
-function addMessage(role, content) {
-  welcome.hidden = true;
-  const item = document.createElement("div");
-  item.className = `message ${role}`;
-  item.textContent = content;
-  messages.appendChild(item);
-  messages.scrollTop = messages.scrollHeight;
+async function initialize() {
+  await checkApi();
+  try {
+    const configResponse = await fetch("/api/config");
+    const config = await configResponse.json();
+    if (!config.auth_ready || !window.supabase?.createClient) {
+      authFeedback.textContent = "Konfigurasi Supabase belum lengkap di server. Admin perlu mengatur SUPABASE_PUBLISHABLE_KEY.";
+      return;
+    }
+    supabase = window.supabase.createClient(config.supabase_url, config.supabase_publishable_key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
+    const { data } = await supabase.auth.getSession();
+    session = data.session;
+    setAuthenticatedUi();
+    if (session) {
+      setStatus("Login aktif", true);
+      await refreshConversations();
+    }
+    supabase.auth.onAuthStateChange((event, nextSession) => {
+      session = nextSession;
+      setAuthenticatedUi();
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        setStatus("Login aktif", true);
+        window.setTimeout(() => refreshConversations().catch((error) => setStatus(error.message)), 0);
+      }
+      if (event === "SIGNED_OUT") startNewChat();
+    });
+  } catch (error) {
+    authFeedback.textContent = error.message || "Gagal menghubungkan autentikasi.";
+  }
 }
 
 document.querySelectorAll("[data-prompt]").forEach((button) => {
   button.addEventListener("click", () => {
+    if (!session) {
+      authFeedback.textContent = "Login terlebih dahulu untuk mulai chat.";
+      authOverlay.hidden = false;
+      return;
+    }
     promptBox.value = button.dataset.prompt || "";
     promptBox.focus();
   });
 });
 
-document.getElementById("new-chat").addEventListener("click", () => {
-  messages.replaceChildren();
-  welcome.hidden = false;
-  promptBox.value = "";
-  promptBox.focus();
+document.getElementById("new-chat").addEventListener("click", startNewChat);
+document.getElementById("nav-chat").addEventListener("click", () => {
+  document.getElementById("page-title").textContent = "Chat AI";
+  startNewChat();
+});
+document.getElementById("nav-history").addEventListener("click", () => {
+  document.getElementById("page-title").textContent = "Riwayat";
+  document.getElementById("history-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  refreshConversations().catch((error) => setStatus(error.message));
+});
+document.getElementById("nav-knowledge").addEventListener("click", () => {
+  document.getElementById("page-title").textContent = "Knowledge base";
+  addMessage("assistant", "Modul Knowledge Base sedang disiapkan. Riwayat chat dan autentikasi sudah terhubung.");
+});
+document.getElementById("auth-action").addEventListener("click", async () => {
+  if (session && supabase) {
+    const { error } = await supabase.auth.signOut();
+    if (error) authFeedback.textContent = error.message;
+  } else {
+    authOverlay.hidden = false;
+  }
 });
 
-form.addEventListener("submit", (event) => {
+authSwitch.addEventListener("click", () => {
+  signingUp = !signingUp;
+  document.getElementById("auth-title").textContent = signingUp ? "Buat akun" : "Selamat datang";
+  authSubmit.textContent = signingUp ? "Daftar" : "Masuk";
+  authSwitch.textContent = signingUp ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar";
+  document.getElementById("auth-password").autocomplete = signingUp ? "new-password" : "current-password";
+  authFeedback.textContent = "";
+});
+
+authForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabase) return;
+  authSubmit.disabled = true;
+  authFeedback.textContent = signingUp ? "Membuat akun…" : "Memproses login…";
+  try {
+    const credentials = {
+      email: document.getElementById("auth-email").value.trim(),
+      password: document.getElementById("auth-password").value,
+    };
+    const result = signingUp
+      ? await supabase.auth.signUp(credentials)
+      : await supabase.auth.signInWithPassword(credentials);
+    if (result.error) throw result.error;
+    if (signingUp && !result.data.session) {
+      authFeedback.textContent = "Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.";
+    } else {
+      authFeedback.textContent = "Login berhasil.";
+    }
+  } catch (error) {
+    authFeedback.textContent = error.message || "Autentikasi gagal.";
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+
+document.getElementById("google-login").addEventListener("click", async () => {
+  if (!supabase) return;
+  authFeedback.textContent = "Mengalihkan ke Google…";
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin },
+  });
+  if (error) authFeedback.textContent = error.message;
+});
+
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const value = promptBox.value.trim();
-  if (!value) return;
-  addMessage("user", value);
-  addMessage("assistant", "Antarmuka web sedang disiapkan. Integrasi model AI, autentikasi, dan sinkronisasi riwayat akan diaktifkan setelah API dan keamanan sesi selesai diuji.");
+  if (!value || !session || sending) return;
+  sending = true;
+  document.getElementById("send-button").disabled = true;
+  promptBox.disabled = true;
+  currentMessages.push({ role: "user", content: value });
+  renderMessages();
   promptBox.value = "";
   promptBox.style.height = "auto";
+  const typing = document.createElement("div");
+  typing.className = "message assistant";
+  typing.textContent = "Sedang berpikir…";
+  messagesNode.appendChild(typing);
+  messagesNode.scrollTop = messagesNode.scrollHeight;
+  try {
+    const reply = await api("/api/chat", {
+      method: "POST",
+      body: JSON.stringify({ messages: currentMessages.slice(-30) }),
+    });
+    currentMessages.push(reply.message);
+    renderMessages();
+    await persistConversation();
+  } catch (error) {
+    currentMessages.push({ role: "assistant", content: `Terjadi kendala: ${error.message}` });
+    renderMessages();
+  } finally {
+    sending = false;
+    promptBox.disabled = !session;
+    document.getElementById("send-button").disabled = !session;
+    promptBox.focus();
+  }
 });
 
 promptBox.addEventListener("input", () => {
@@ -54,4 +306,4 @@ promptBox.addEventListener("input", () => {
   promptBox.style.height = `${Math.min(promptBox.scrollHeight, 160)}px`;
 });
 
-checkApi();
+initialize();
