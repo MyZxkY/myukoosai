@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="MyUkoosAI — ruang kerja AI pribadi.">
+  <title>MyUkoosAI</title>
+  <link rel="stylesheet" href="/assets/web.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <main class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="MyUkoosAI beranda"><span class="brand-mark">✦</span><span>MyUkoos<span class="brand-ai">AI</span></span></a>
+      <button class="new-chat" id="new-chat" type="button"><span>＋</span> Percakapan baru</button>
+      <div class="side-label">RUANG KERJA</div>
+      <nav class="nav-list" aria-label="Navigasi utama">
+        <a class="nav-item active" href="#"><span>◈</span> Chat AI</a>
+        <a class="nav-item" href="#riwayat"><span>◷</span> Riwayat</a>
+        <a class="nav-item" href="#knowledge"><span>▤</span> Knowledge base</a>
+      </nav>
+      <div class="sidebar-bottom"><span class="status-dot"></span><span id="api-status">Menghubungkan backend…</span></div>
+    </aside>
+    <section class="workspace">
+      <header class="topbar"><div class="crumb">Workspace <span>/</span> <strong>Chat AI</strong></div><div class="top-actions"><span class="model-chip">✦ MyUkoosAI</span><button class="avatar" type="button" aria-label="Profil">U</button></div></header>
+      <section class="chat-area">
+        <div class="welcome" id="welcome">
+          <div class="welcome-icon">✦</div>
+          <p class="eyebrow">YOUR AI WORKSPACE</p>
+          <h1>Ada yang bisa<br><span>saya bantu?</span></h1>
+          <p class="subheading">Ruang kerja AI untuk ide, eksplorasi, dan produktivitasmu.</p>
+          <div class="suggestions">
+            <button class="suggestion" type="button" data-prompt="Bantu saya membuat rencana belajar yang terstruktur."><span>⌁</span><strong>Buat rencana</strong><small>Susun langkah dan target</small></button>
+            <button class="suggestion" type="button" data-prompt="Jelaskan konsep yang sulit dengan contoh sederhana."><span>◇</span><strong>Pelajari sesuatu</strong><small>Pahami topik lebih cepat</small></button>
+            <button class="suggestion" type="button" data-prompt="Bantu saya brainstorming ide proyek baru."><span>✧</span><strong>Brainstorm ide</strong><small>Mulai dari ide kosong</small></button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+        <form class="composer" id="composer">
+          <label class="sr-only" for="prompt">Tulis pesan</label>
+          <textarea id="prompt" rows="1" placeholder="Tanyakan apa saja…" required></textarea>
+          <div class="composer-footer"><span class="hint">MyUkoosAI · Web interface preview</span><button class="send" type="submit" aria-label="Kirim pesan">↑</button></div>
+        </form>
+        <p class="disclaimer">Pastikan untuk memeriksa kembali informasi penting dari AI.</p>
+      </section>
+    </section>
+  </main>
+  <script src="/assets/web.js" defer></script>
+</body>
+</html>
