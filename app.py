@@ -141,8 +141,9 @@ def persist_auth_cookie(auth: dict) -> bool:
 def extract_auth_cookie_value(browser_cookies: Any, request_cookies: Any, cookie_name: str) -> str | None:
     """Prefer the browser component's cookie snapshot, then the initial HTTP request."""
     for source in (browser_cookies, request_cookies):
-        if isinstance(source, dict):
-            value = source.get(cookie_name)
+        getter = getattr(source, "get", None)
+        if callable(getter):
+            value = getter(cookie_name)
             if isinstance(value, str) and value:
                 return value
     return None
