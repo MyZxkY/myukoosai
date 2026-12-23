@@ -307,8 +307,8 @@ with top_b:
         if favorite_only:
             filtered_labels = [label for label in filtered_labels if model_options[label] in favorite_ids]
         if not filtered_labels:
-            st.warning("Model tidak ditemukan. Ubah pencarian atau matikan filter favorit.")
-            filtered_labels = all_labels[:1]
+            st.warning("Tidak ada model yang cocok. Filter diabaikan sementara agar pilihan model tidak berubah diam-diam.")
+            filtered_labels = all_labels
         preferred = st.session_state.model_preferences.get(provider, "openrouter/free" if provider == "OpenRouter" else "")
         preferred_label = next((label for label in filtered_labels if model_options[label] == preferred), filtered_labels[0])
         selected_label = st.selectbox("Pilih model AI", filtered_labels, index=filtered_labels.index(preferred_label))
@@ -499,7 +499,7 @@ with st.sidebar:
         )
         st.download_button(
             "⬇ Ekspor JSON (chat)",
-            __import__("json").dumps({"provider": provider, "model": selected_model, "messages": messages}, ensure_ascii=False, indent=2),
+            json.dumps({"provider": provider, "model": selected_model, "title": active_conversation["title"], "messages": messages}, ensure_ascii=False, indent=2),
             file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}-chat.json",
             mime="application/json",
             use_container_width=True,
