@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import secrets
+import time
 import uuid
 from urllib.parse import urlencode, urlsplit
 from typing import Any
@@ -72,6 +73,27 @@ def supabase_auth(base_url: str, anon_key: str, endpoint: str, payload: dict):
     )
     response.raise_for_status()
     return response.json()
+
+
+def store_supabase_auth(auth: dict) -> dict:
+    """Keep an absolute expiry timestamp so the access token can be refreshed."""
+    saved = dict(auth)
+    if saved.get("expires_in") and not saved.get("expires_at"):
+        saved["expires_at"] = int(time.time()) + int(saved["expires_in"])
+    return saved
+
+
+def refresh_supabase_session(base_url: str, anon_key: str, auth: dict) -> dict:
+    refresh_token = auth.get("refresh_token")
+    if not refresh_token:
+        raise ValueError("Refresh token tidak tersedia. Silakan masuk kembali.")
+    refreshed = supabase_auth(
+        base_url, anon_key, "token?grant_type=refresh_token",
+        {"refresh_token": refresh_token},
+    )
+    if not refreshed.get("access_token") or not refreshed.get("refresh_token"):
+        raise ValueError("Respons refresh Supabase tidak lengkap.")
+    return store_supabase_auth(refreshed)
 
 
 def supabase_table_url(base_url: str) -> str:
@@ -283,8 +305,10 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             st.query_params.clear()
         else:
             try:
-                st.session_state.supabase_auth_data = supabase_exchange_oauth_code(
-                    SUPABASE_URL, SUPABASE_ANON_KEY, _oauth_code, _verifier
+                st.session_state.supabase_auth_data = store_supabase_auth(
+                    supabase_exchange_oauth_code(
+                        SUPABASE_URL, SUPABASE_ANON_KEY, _oauth_code, _verifier
+                    )
                 )
                 st.session_state.pop("google_pkce_verifier", None)
                 st.query_params.clear()
@@ -350,7 +374,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
             if login_submit:
                 try:
                     auth = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "token?grant_type=password", {"email": login_email.strip(), "password": login_password})
-                    st.session_state.supabase_auth_data = auth
+                    st.session_state.supabase_auth_data = store_supabase_auth(auth)
                     st.rerun()
                 except Exception as exc:
                     st.error(f"Gagal masuk: {exc}")
@@ -363,7 +387,7 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                 try:
                     result = supabase_auth(SUPABASE_URL, SUPABASE_ANON_KEY, "signup", {"email": signup_email.strip(), "password": signup_password})
                     if result.get("access_token"):
-                        st.session_state.supabase_auth_data = result
+                        st.session_state.supabase_auth_data = store_supabase_auth(result)
                         st.rerun()
                     else:
                         st.success("Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.")
@@ -371,6 +395,20 @@ if SUPABASE_URL and SUPABASE_ANON_KEY:
                     st.error(f"Gagal membuat akun: {exc}")
         st.info("Supabase belum terkonfigurasi? Tambahkan SUPABASE_URL dan SUPABASE_ANON_KEY di Streamlit Secrets.")
         st.stop()
+    # Refresh shortly before expiry; Supabase rotates refresh tokens, so
+    # always replace the complete stored session with the returned payload.
+    _current_auth = st.session_state.supabase_auth_data
+    _expires_at = _current_auth.get("expires_at")
+    if _expires_at and float(_expires_at) <= time.time() + 60:
+        try:
+            st.session_state.supabase_auth_data = refresh_supabase_session(
+                SUPABASE_URL, SUPABASE_ANON_KEY, _current_auth
+            )
+        except Exception as _refresh_exc:
+            st.error("Sesi Supabase tidak dapat diperbarui. Silakan keluar lalu masuk kembali.")
+            st.caption(f"Detail: {_refresh_exc}")
+            st.stop()
+
     if st.button("Keluar dari akun Supabase", key="supabase_logout"):
         # Clear account-scoped data so a later login cannot inherit this user's
         # in-memory chats or preferences when the next account has no cloud row.
