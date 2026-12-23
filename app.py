@@ -249,6 +249,7 @@ def load_bangunweb_models(base_url: str) -> list[dict[str, Any]]:
     ]
 
 
+@st.cache_data(ttl=300, show_spinner=False)
 def fetch_provider_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
     response = requests.get(
         models_endpoint(base_url),
@@ -661,6 +662,7 @@ with st.sidebar:
     st.divider()
     if st.button("↻ Muat ulang katalog model", use_container_width=True):
         load_bangunweb_models.clear()
+        fetch_provider_models.clear()
         st.rerun()
 
 conversations = st.session_state.provider_conversations.setdefault(provider, [])
