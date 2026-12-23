@@ -1409,13 +1409,26 @@ with chat_tab:
         key=f"history_search_{provider}",
     )
     ordered_chats = sorted(conversations, key=lambda item: not item.get("pinned", False))
+    workspace_options = ["Semua workspace"] + sorted({
+        str(item.get("project", "Umum")).strip() or "Umum" for item in ordered_chats
+    })
+    selected_workspace = st.selectbox(
+        "Filter workspace",
+        workspace_options,
+        key=f"workspace_filter_{provider}",
+        help="Tampilkan hanya percakapan dari satu workspace.",
+    )
     query_folded = history_query.casefold().strip()
     filtered_chats = [
         item for item in ordered_chats
-        if not query_folded
-        or query_folded in item.get("title", "").casefold()
-        or any(query_folded in message.get("content", "").casefold()
-               for message in item.get("messages", []) if isinstance(message, dict))
+        if (selected_workspace == "Semua workspace"
+            or (str(item.get("project", "Umum")).strip() or "Umum") == selected_workspace)
+        and (
+            not query_folded
+            or query_folded in item.get("title", "").casefold()
+            or any(query_folded in message.get("content", "").casefold()
+                   for message in item.get("messages", []) if isinstance(message, dict))
+        )
     ]
     if not filtered_chats:
         st.caption("Tidak ada percakapan yang cocok.")
