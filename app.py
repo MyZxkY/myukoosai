@@ -518,14 +518,12 @@ with st.sidebar:
             for item in messages
         )
         st.download_button(
-            "⬇ Unduh percakapan (.txt)",
-            transcript,
+            "⬇ Unduh percakapan (.txt)", transcript,
             file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}.txt",
-            mime="text/plain",
-            use_container_width=True,
+            mime="text/plain", use_container_width=True,
         )
-        markdown_transcript = "\\n\\n".join(
-            f"### {'Kamu' if item['role'] == 'user' else 'MyUkoosAI'}\\n\\n{item['content']}"
+        markdown_transcript = "\n\n".join(
+            f"### {'Kamu' if item['role'] == 'user' else 'MyUkoosAI'}\n\n{item['content']}"
             for item in messages
         )
         st.download_button(
@@ -534,22 +532,20 @@ with st.sidebar:
             file_name=f"myukoosai-{provider.lower().replace('.', '').replace(' ', '-')}-chat.json",
             mime="application/json", use_container_width=True,
         )
+        st.download_button(
+            "⬇ Unduh sebagai Markdown", markdown_transcript,
+            file_name=f"myukoosai-chat-{provider.lower().replace('.', '').replace(' ', '-')}.md",
+            mime="text/markdown", use_container_width=True,
+        )
+        if st.button("🗑 Hapus isi chat", use_container_width=True):
+            active_conversation["messages"] = []
+            st.rerun()
     st.download_button(
         "⬇ Backup semua percakapan",
         json.dumps({"version": 1, "provider": provider, "conversations": conversations}, ensure_ascii=False, indent=2),
         file_name=f"myukoosai-backup-{provider.lower().replace('.', '').replace(' ', '-')}.json",
         mime="application/json", use_container_width=True,
     )
-        st.download_button(
-            "⬇ Unduh sebagai Markdown",
-            markdown_transcript,
-            file_name=f"myukoosai-chat-{provider.lower().replace('.', '').replace(' ', '-')}.md",
-            mime="text/markdown",
-            use_container_width=True,
-        )
-        if st.button("🗑 Hapus percakapan", use_container_width=True):
-            active_conversation["messages"] = []
-            st.rerun()
     with st.expander("Impor percakapan JSON"):
         uploaded_chat = st.file_uploader("Pilih file ekspor MyUkoosAI", type=["json"], key="chat_json_import")
         if uploaded_chat is not None and st.button("Impor ke chat baru", key="import_chat_json"):
