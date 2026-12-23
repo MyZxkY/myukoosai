@@ -14,10 +14,10 @@ PROVIDERS = {
         "key_name": "BANGUNWEB_API_KEY",
         "public_models": True,
     },
-    "XemaruX.com": {
-        "base_url": "https://ai.xemarux.com/v1",
+    "OpenRouter": {
+        "base_url": "https://openrouter.ai/api/v1",
         "fallback_url": None,
-        "key_name": "XEMARUX_API_KEY",
+        "key_name": "OPENROUTER_API_KEY",
         "public_models": False,
     },
 }
@@ -54,7 +54,7 @@ def load_bangunweb_models(base_url: str) -> list[dict[str, Any]]:
     ]
 
 
-def fetch_xemarux_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
+def fetch_provider_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
     response = requests.get(
         models_endpoint(base_url),
         headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
@@ -75,7 +75,7 @@ def get_model_catalog(provider: str, base_url: str, api_key: str) -> list[dict[s
         return load_bangunweb_models(base_url)
     if not base_url:
         return []
-    return fetch_xemarux_models(base_url, api_key)
+    return fetch_provider_models(base_url, api_key)
 
 
 def chat_completion(provider: str, base_url: str, api_key: str, model: str, messages: list[dict]):
@@ -121,16 +121,13 @@ with st.sidebar:
     provider = st.selectbox("Provider", list(PROVIDERS.keys()))
     config = PROVIDERS[provider]
     api_key = secret(config["key_name"])
-    if provider == "XemaruX.com":
-        base_url = secret("XEMARUX_BASE_URL", config["base_url"]).rstrip("/")
-        st.caption("API endpoint: https://ai.xemarux.com/v1")
-    else:
-        base_url = config["base_url"]
+    base_url = config["base_url"]
+    if provider == "Bangunweb.com":
         st.caption("Katalog model Bangunweb dapat dibaca tanpa API key.")
+    else:
+        st.caption("OpenRouter API · openrouter.ai")
     if not api_key:
         st.warning(f"Tambahkan {config['key_name']} di Streamlit Secrets untuk mengirim chat.")
-    if not base_url:
-        st.warning("Base URL XemaruX belum tersedia. Periksa konfigurasi aplikasi.")
     if st.button("↻ Muat ulang model", use_container_width=True):
         load_bangunweb_models.clear()
         st.rerun()
@@ -157,7 +154,7 @@ with left:
     else:
         selected_model = st.text_input(
             "ID model",
-            value="bw-swift" if provider == "Bangunweb.com" else "",
+            value="bw-swift" if provider == "Bangunweb.com" else "openai/gpt-4o-mini",
             placeholder="Masukkan ID model",
         )
 with right:
@@ -187,9 +184,6 @@ if prompt:
     with st.chat_message("assistant"):
         if not api_key:
             answer = f"API key {config['key_name']} belum diatur di Secrets."
-            st.error(answer)
-        elif not base_url:
-            answer = "Base URL XemaruX belum tersedia. Periksa konfigurasi aplikasi."
             st.error(answer)
         elif not selected_model:
             answer = "Isi atau pilih ID model terlebih dahulu."
