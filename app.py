@@ -207,14 +207,19 @@ def validate_cloud_chat_data(data: dict) -> dict:
         raise ValueError("Struktur riwayat chat Supabase tidak valid.")
     total_messages = 0
     for provider, chats in conversations.items():
-        if not isinstance(provider, str) or not isinstance(chats, list):
-            raise ValueError("Daftar percakapan Supabase tidak valid.")
+        if not isinstance(provider, str) or not isinstance(chats, list) or len(chats) > 500:
+            raise ValueError("Daftar percakapan Supabase tidak valid atau melebihi 500 chat per provider.")
         seen_chat_ids = set()
         for chat in chats:
             if not isinstance(chat, dict):
                 raise ValueError("Ada percakapan Supabase yang rusak.")
-            if not isinstance(chat.get("id"), str) or not chat["id"].strip() or not isinstance(chat.get("title"), str):
-                raise ValueError("Identitas percakapan Supabase tidak valid.")
+            if (
+                not isinstance(chat.get("id"), str) or not chat["id"].strip()
+                or len(chat["id"]) > 200
+                or not isinstance(chat.get("title"), str) or len(chat["title"]) > 60
+                or ("pinned" in chat and not isinstance(chat["pinned"], bool))
+            ):
+                raise ValueError("Identitas atau metadata percakapan Supabase tidak valid.")
             if chat["id"] in seen_chat_ids:
                 raise ValueError("Ada ID percakapan Supabase yang duplikat.")
             seen_chat_ids.add(chat["id"])
@@ -269,6 +274,18 @@ def validate_cloud_chat_data(data: dict) -> dict:
         or not 0 <= temperature <= 2
     ):
         raise ValueError("Pengaturan kreativitas Supabase tidak valid.")
+    max_tokens = data.get("max_tokens")
+    if max_tokens is not None and (
+        isinstance(max_tokens, bool) or not isinstance(max_tokens, int)
+        or max_tokens not in (512, 1024, 2048, 4096, 8192)
+    ):
+        raise ValueError("Batas token jawaban Supabase tidak valid.")
+    context_window = data.get("context_window")
+    if context_window is not None and (
+        isinstance(context_window, bool) or not isinstance(context_window, int)
+        or not 4 <= context_window <= 60 or context_window % 4
+    ):
+        raise ValueError("Batas konteks Supabase tidak valid.")
     return data
 
 
