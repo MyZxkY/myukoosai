@@ -1,13 +1,22 @@
 # MyUkoosAI
 
-Multi-provider AI chat berbasis Streamlit. Pengguna dapat memilih provider dan model secara terpisah.
+Multi-provider AI chat berbasis Streamlit. Pilih provider terlebih dahulu, lalu pilih model dari katalog provider tersebut.
 
 ## Provider
 
-- **Bangunweb.com** — OpenAI-compatible API di `https://router.bangunweb.com/v1`. Daftar model dibaca dari `GET /models`.
-- **XemaruX** — base URL dan API key diatur melalui Secrets. Daftar model dibaca dari endpoint OpenAI-compatible `GET /models`.
+- **Bangunweb.com** — OpenAI-compatible API: `https://router.bangunweb.com/v1`. Katalog model publik dimuat otomatis dari `GET /v1/models`; tersedia fallback gateway `https://router-cf.bangunweb.com/v1` untuk permintaan chat.
+- **XemaruX.com** — masukkan base URL dan API key resmi dari dashboard/dokumentasi XemaruX melalui Secrets. Aplikasi menggunakan pola endpoint OpenAI-compatible (`/models` dan `/chat/completions`). Integrasi ini baru bisa diuji setelah base URL resmi dan API key tersedia.
 
-> Endpoint XemaruX belum dapat diverifikasi dari dokumentasi publik yang tersedia. Isi `XEMARUX_BASE_URL` menggunakan base URL resmi dari dashboard/dokumentasi XemaruX; jangan menebak endpoint.
+## Fitur
+
+- Pilihan provider dan model terpisah.
+- Katalog model Bangunweb otomatis, termasuk label tier dan info konteks bila tersedia.
+- Input ID model manual jika katalog provider tidak dapat dimuat.
+- Streaming jawaban AI.
+- Riwayat percakapan terpisah untuk setiap provider.
+- Unduh percakapan sebagai file TXT.
+- Tombol muat ulang katalog dan hapus percakapan.
+- API key disimpan di Streamlit Secrets/environment, tidak ditanam di frontend atau repository.
 
 ## Jalankan lokal
 
