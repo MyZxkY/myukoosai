@@ -1302,6 +1302,10 @@ with chat_tab:
         "🎙️ Rekam pesan suara (opsional)",
         key=f"voice_input_{provider}_{active_conversation['id']}",
     )
+    image_fingerprint = hashlib.sha256(image_upload.getvalue()).hexdigest() if image_upload is not None else None
+    audio_fingerprint = hashlib.sha256(audio_upload.getvalue()).hexdigest() if audio_upload is not None else None
+    new_image_upload = bool(image_fingerprint and image_fingerprint != st.session_state.get("last_processed_image_hash"))
+    new_audio_upload = bool(audio_fingerprint and audio_fingerprint != st.session_state.get("last_processed_audio_hash"))
     prompt = st.chat_input("Kirim pesan ke MyUkoosAI...", max_chars=100000)
     regenerate = st.session_state.get("regenerate_chat_id") == active_conversation["id"]
     if regenerate:
@@ -1309,19 +1313,20 @@ with chat_tab:
         if messages and messages[-1]["role"] == "assistant":
             messages.pop()
         prompt = messages[-1]["content"] if messages and messages[-1]["role"] == "user" else None
-    if audio_upload is not None and not prompt and not regenerate:
+    if new_audio_upload and not prompt and not regenerate:
         if audio_upload.size > 10 * 1024 * 1024:
             st.error("Audio maksimal 10 MB.")
         elif api_key:
             try:
                 with st.spinner("Mengubah suara menjadi teks..."):
                     prompt = transcribe_audio(base_url, api_key, audio_upload.getvalue(), audio_upload.name or "voice.wav")
+                st.session_state.last_processed_audio_hash = audio_fingerprint
                 st.caption("🎙️ Transkripsi: " + prompt[:500])
             except Exception as audio_exc:
                 st.error(f"Transkripsi suara gagal: {format_provider_error(audio_exc)}")
         else:
             st.error(f"API key {config['key_name']} belum diatur.")
-    if image_upload is not None and not prompt and not regenerate:
+    if new_image_upload and not prompt and not regenerate:
         prompt = "Tolong analisis gambar yang saya lampirkan."
     if prompt:
         if not regenerate:
@@ -1392,10 +1397,11 @@ with chat_tab:
                                 "content": "RENCANA KERJA AGENT (panduan, bukan bukti):\\n" + plan_text[:4000],
                             })
                     request_messages.extend(messages[-st.session_state.context_window:])
-                    if image_upload is not None and not regenerate:
+                    if new_image_upload and not regenerate:
                         image_url = image_data_url(
                             image_upload.name, image_upload.type or "", image_upload.getvalue()
                         )
+                        st.session_state.last_processed_image_hash = image_fingerprint
                         request_messages[-1] = {
                             "role": "user",
                             "content": [
