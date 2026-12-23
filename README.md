@@ -15,11 +15,12 @@ AI workspace multi-provider berbasis Streamlit dengan antarmuka responsif, strea
 - Streaming jawaban AI.
 - Pengaturan kreativitas (temperature) dan panjang jawaban.
 - System prompt dengan template Asisten Umum, Programmer, Penulis, dan Tutor.
-- Riwayat percakapan terpisah per provider selama sesi aktif (belum tersimpan permanen di server).
+- Riwayat chat, percakapan, preferensi model, favorit, dan template khusus tersimpan otomatis di Supabase per akun pengguna (jika dikonfigurasi).
 - Banyak percakapan per provider, pencarian judul, pin, duplikasi, dan hapus per chat.
 - Template system prompt bawaan dan template khusus buatan pengguna (selama sesi aktif).
 - Cari model, favorit model, dan preferensi model per provider.
 - Impor/ekspor percakapan JSON, pemulihan backup banyak chat, serta unduh TXT/Markdown.
+- Login dan pendaftaran akun menggunakan Supabase Auth; data tiap akun dipisahkan dengan Row Level Security (RLS).
 - API key hanya dibaca dari Streamlit Secrets/environment.
 
 ## Jalankan lokal
@@ -36,9 +37,54 @@ Atur di Streamlit Cloud → App settings → Secrets:
 ```toml
 BANGUNWEB_API_KEY = "..."
 OPENROUTER_API_KEY = "..."
+SUPABASE_URL = "https://PROJECT_REF.supabase.co"
+SUPABASE_ANON_KEY = "SUPABASE_PUBLISHABLE_OR_ANON_KEY"
 ```
 
 Jangan commit API key atau file `.streamlit/secrets.toml` ke repository.
+
+
+## Supabase (penyimpanan permanen)
+
+1. Buat project gratis di [Supabase](https://supabase.com).
+2. Buka **SQL Editor**, jalankan SQL berikut:
+
+```sql
+create table if not exists public.myukoosai_user_data (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.myukoosai_user_data enable row level security;
+
+drop policy if exists "Users can read own MyUkoosAI data" on public.myukoosai_user_data;
+create policy "Users can read own MyUkoosAI data"
+on public.myukoosai_user_data for select
+to authenticated
+using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert own MyUkoosAI data" on public.myukoosai_user_data;
+create policy "Users can insert own MyUkoosAI data"
+on public.myukoosai_user_data for insert
+to authenticated
+with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update own MyUkoosAI data" on public.myukoosai_user_data;
+create policy "Users can update own MyUkoosAI data"
+on public.myukoosai_user_data for update
+to authenticated
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+grant select, insert, update on public.myukoosai_user_data to authenticated;
+```
+
+3. Salin Project URL dan publishable key (atau legacy anon key) dari **Project Settings → API**.
+4. Tambahkan `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di Streamlit Cloud → **App settings → Secrets**.
+5. Restart aplikasi, lalu buat akun atau masuk. Chat akan dimuat dan disimpan otomatis per akun.
+
+**Keamanan:** jangan gunakan `service_role` key di aplikasi. Gunakan publishable/anon key bersama Supabase Auth dan RLS. Jika Supabase belum dikonfigurasi, aplikasi tetap berjalan dengan riwayat sementara selama sesi Streamlit.
 
 ## Deploy
 
