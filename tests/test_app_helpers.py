@@ -18,6 +18,7 @@ TARGETS = {
     "extract_document_text",
     "retrieve_knowledge_context",
     "format_web_sources",
+    "image_data_url",
 }
 FUNCTIONS = [
     node for node in TREE.body
@@ -38,6 +39,7 @@ validate_knowledge_documents = NAMESPACE["validate_knowledge_documents"]
 extract_document_text = NAMESPACE["extract_document_text"]
 retrieve_knowledge_context = NAMESPACE["retrieve_knowledge_context"]
 format_web_sources = NAMESPACE["format_web_sources"]
+image_data_url = NAMESPACE["image_data_url"]
 
 
 def valid_data():
@@ -84,6 +86,22 @@ class MemoryAndKnowledgeTests(unittest.TestCase):
         self.assertIn("Kucing adalah hewan mamalia", result)
         self.assertNotIn("Mobil memakai bahan bakar", result)
 
+
+
+class MediaInputTests(unittest.TestCase):
+    def test_encodes_valid_png_as_data_url(self):
+        import base64
+        encoded = image_data_url("sample.png", "image/png", b"png-bytes")
+        self.assertTrue(encoded.startswith("data:image/png;base64,"))
+        self.assertEqual(base64.b64decode(encoded.split(",", 1)[1]), b"png-bytes")
+
+    def test_rejects_mismatched_image_type(self):
+        with self.assertRaises(ValueError):
+            image_data_url("sample.jpg", "image/png", b"bytes")
+
+    def test_rejects_oversized_image(self):
+        with self.assertRaises(ValueError):
+            image_data_url("sample.png", "image/png", b"x" * (5 * 1024 * 1024 + 1))
 
 
 class WebSearchTests(unittest.TestCase):
