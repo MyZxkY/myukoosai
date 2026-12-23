@@ -167,6 +167,36 @@ def restore_auth_cookie(base_url: str, anon_key: str) -> dict | None:
 
 
 
+def normalize_chat_title(value: str, fallback: str = "Percakapan") -> str:
+    """Collapse whitespace and keep conversation titles predictable."""
+    title = " ".join(str(value).split())[:60]
+    return title or fallback
+
+
+def deduplicate_models(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the first valid entry for each provider model ID."""
+    unique = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        model_id = item.get("id")
+        if not isinstance(model_id, str) or not model_id.strip():
+            continue
+        model_id = model_id.strip()
+        if model_id in seen:
+            continue
+        seen.add(model_id)
+        clean = dict(item)
+        clean["id"] = model_id
+        if not isinstance(clean.get("name"), str) or not clean["name"].strip():
+            clean["name"] = model_id
+        else:
+            clean["name"] = clean["name"].strip()
+        unique.append(clean)
+    return unique
+
+
 def validate_cloud_chat_data(data: dict) -> dict:
     """Reject malformed cloud chat data before it can replace a healthy local session."""
     if not isinstance(data, dict):
@@ -204,6 +234,41 @@ def validate_cloud_chat_data(data: dict) -> dict:
                     raise ValueError("Ada pesan chat Supabase yang tidak valid atau melebihi 100.000 karakter.")
     if any(not isinstance(provider, str) or not isinstance(chat_id, str) for provider, chat_id in active.items()):
         raise ValueError("Pilihan percakapan aktif Supabase tidak valid.")
+    for provider, chat_id in active.items():
+        known_ids = {chat["id"] for chat in conversations.get(provider, [])}
+        if chat_id not in known_ids:
+            raise ValueError("Pilihan percakapan aktif tidak ditemukan dalam riwayat Supabase.")
+    system_prompt = data.get("system_prompt", "")
+    if not isinstance(system_prompt, str) or len(system_prompt) > 12000:
+        raise ValueError("System prompt Supabase tidak valid atau terlalu panjang.")
+    custom_prompts = data.get("custom_prompts", {})
+    if not isinstance(custom_prompts, dict) or len(custom_prompts) > 50:
+        raise ValueError("Daftar template khusus Supabase tidak valid.")
+    if any(
+        not isinstance(name, str) or not name.strip() or len(name) > 40
+        or not isinstance(body, str) or not body.strip() or len(body) > 4000
+        for name, body in custom_prompts.items()
+    ):
+        raise ValueError("Ada template khusus Supabase yang tidak valid.")
+    preferences = data.get("model_preferences", {})
+    if not isinstance(preferences, dict) or any(
+        not isinstance(provider, str) or not isinstance(model, str) or len(model) > 200
+        for provider, model in preferences.items()
+    ):
+        raise ValueError("Preferensi model Supabase tidak valid.")
+    favorites = data.get("favorite_models", {})
+    if not isinstance(favorites, dict) or any(
+        not isinstance(provider, str) or not isinstance(models, list) or len(models) > 500
+        or any(not isinstance(model, str) or len(model) > 200 for model in models)
+        for provider, models in favorites.items()
+    ):
+        raise ValueError("Daftar favorit model Supabase tidak valid.")
+    temperature = data.get("temperature")
+    if temperature is not None and (
+        isinstance(temperature, bool) or not isinstance(temperature, (int, float))
+        or not 0 <= temperature <= 2
+    ):
+        raise ValueError("Pengaturan kreativitas Supabase tidak valid.")
     return data
 
 
@@ -246,7 +311,7 @@ def load_bangunweb_models(base_url: str) -> list[dict[str, Any]]:
     response.raise_for_status()
     payload = response.json()
     items = payload.get("data", []) if isinstance(payload, dict) else []
-    return [
+    return deduplicate_models([
         {
             "id": item["id"],
             "name": item.get("display_name") or item["id"],
@@ -255,7 +320,7 @@ def load_bangunweb_models(base_url: str) -> list[dict[str, Any]]:
         }
         for item in items
         if isinstance(item, dict) and item.get("id")
-    ]
+    ])
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -268,11 +333,11 @@ def fetch_provider_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
     response.raise_for_status()
     payload = response.json()
     items = payload.get("data", []) if isinstance(payload, dict) else []
-    return [
+    return deduplicate_models([
         {"id": item["id"], "name": item.get("name") or item.get("id")}
         for item in items
         if isinstance(item, dict) and item.get("id")
-    ]
+    ])
 
 
 def get_model_catalog(provider: str, base_url: str, api_key: str) -> list[dict[str, Any]]:
@@ -650,17 +715,23 @@ with st.sidebar:
         if st.button("Pakai template", use_container_width=True):
             st.session_state.system_prompt = available_prompts[preset]
         st.session_state.system_prompt = st.text_area(
-            "Instruksi khusus", value=st.session_state.system_prompt, height=150,
+            "Instruksi khusus", value=st.session_state.system_prompt, height=150, max_chars=12000,
             help="Instruksi ini berlaku untuk percakapan provider yang sedang dipilih.",
         )
         st.markdown("**Simpan template sendiri**")
-        custom_name = st.text_input("Nama template", key="custom_prompt_name")
-        custom_body = st.text_area("Isi template", key="custom_prompt_body", height=90)
+        custom_name = st.text_input("Nama template", key="custom_prompt_name", max_chars=40)
+        custom_body = st.text_area("Isi template", key="custom_prompt_body", height=90, max_chars=4000)
         if st.button("Simpan template", key="save_custom_prompt", use_container_width=True):
             if custom_name.strip() and custom_body.strip():
-                st.session_state.custom_prompts[custom_name.strip()[:40]] = custom_body.strip()
-                st.success("Template tersimpan di akun jika Supabase aktif.")
-                st.rerun()
+                template_name = custom_name.strip()
+                if template_name in PROMPT_PRESETS:
+                    st.warning("Nama template tidak boleh memakai nama template bawaan.")
+                elif template_name not in st.session_state.custom_prompts and len(st.session_state.custom_prompts) >= 50:
+                    st.warning("Maksimal 50 template khusus. Hapus template lama terlebih dahulu.")
+                else:
+                    st.session_state.custom_prompts[template_name] = custom_body.strip()
+                    st.success("Template tersimpan di akun jika Supabase aktif.")
+                    st.rerun()
             else:
                 st.warning("Isi nama dan instruksi template terlebih dahulu.")
         if st.session_state.custom_prompts:
@@ -756,6 +827,7 @@ with top_b:
             "ID model",
             value=st.session_state.model_preferences.get(provider, "bw-swift" if provider == "Bangunweb.com" else "openrouter/free"),
             placeholder="Masukkan ID model",
+            max_chars=200,
         )
         st.session_state.model_preferences[provider] = selected_model
 with top_c:
@@ -831,7 +903,7 @@ with chat_tab:
             help="Maksimal 60 karakter.",
         )
         if st.button("Simpan nama", key=f"save_name_{provider}_{active_conversation['id']}"):
-            active_conversation["title"] = renamed.strip()[:60] or "Percakapan"
+            active_conversation["title"] = normalize_chat_title(renamed)
             st.rerun()
         pin_label = "★ Lepas pin" if active_conversation.get("pinned") else "☆ Pin percakapan"
         if st.button(pin_label, key=f"pin_chat_{provider}_{active_conversation['id']}"):
@@ -894,7 +966,7 @@ with chat_tab:
         if st.button("↻ Buat ulang jawaban terakhir", key=f"regenerate_{provider}_{active_conversation['id']}"):
             st.session_state.regenerate_chat_id = active_conversation["id"]
             st.rerun()
-    prompt = st.chat_input("Kirim pesan ke MyUkoosAI...")
+    prompt = st.chat_input("Kirim pesan ke MyUkoosAI...", max_chars=100000)
     regenerate = st.session_state.get("regenerate_chat_id") == active_conversation["id"]
     if regenerate:
         st.session_state.pop("regenerate_chat_id", None)
@@ -905,7 +977,7 @@ with chat_tab:
         if not regenerate:
             messages.append({"role": "user", "content": prompt})
             if active_conversation["title"] == "Chat baru":
-                active_conversation["title"] = prompt.strip().replace("\\n", " ")[:36] or "Percakapan"
+                active_conversation["title"] = normalize_chat_title(prompt, "Percakapan")[:36]
         with st.chat_message("user"):
             st.markdown(prompt)
         with st.chat_message("assistant"):
