@@ -7,7 +7,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from api.main import (
-    FRONTEND_DIR, app, health_check, verify_supabase_access_token, web_home
+    FRONTEND_DIR, app, health_check, safe_calculate, verify_supabase_access_token, web_home
 )
 
 client = TestClient(app)
@@ -226,7 +226,7 @@ class ApiTests(unittest.TestCase):
         response = client.get("/api/plugins")
         self.assertEqual(response.status_code, 200)
         plugin_ids = {item["id"] for item in response.json()["plugins"]}
-        self.assertEqual(plugin_ids, {"web_search", "knowledge_base", "agent_mode"})
+        self.assertEqual(plugin_ids, {"web_search", "knowledge_base", "agent_mode", "calculator"})
         self.assertTrue(all(item["available"] for item in response.json()["plugins"]))
 
     def test_chat_runs_only_explicitly_selected_plugins(self):
@@ -247,6 +247,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         search.assert_not_called()
         self.assertEqual(ai.call_count, 1)
+
+    def test_calculator_evaluates_basic_arithmetic_safely(self):
+        self.assertEqual(safe_calculate("(12 + 8) * 3 / 2"), 30)
+        self.assertEqual(safe_calculate("2 ** 8"), 256)
+
+    def test_calculator_rejects_code_and_unsafe_expressions(self):
+        for expression in ("__import__('os').system('whoami')", "2 ** 1000", "True + 1"):
+            with self.subTest(expression=expression):
+                with self.assertRaises((ValueError, SyntaxError)):
+                    safe_calculate(expression)
+
+    def test_chat_injects_calculator_result_only_when_selected(self):
+        self.authenticated()
+        with patch("api.main.load_user_data", return_value=({}, True)), patch(
+            "api.main.create_ai_reply", return_value={"role": "assistant", "content": "Hasilnya 42"}
+        ) as ai:
+            response = client.post(
+                "/api/chat",
+                json={"messages": [{"role": "user", "content": "hitung 6 * 7"}], "plugins": ["calculator"]},
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(any("42" in item.content for item in ai.call_args.args[0] if item.role == "system"))
 
     def test_chat_rejects_unknown_plugin_id(self):
         self.authenticated()
