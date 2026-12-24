@@ -388,6 +388,29 @@ document.getElementById("backup-file").addEventListener("change", async (event) 
   }
 });
 
+async function loadPreferences() {
+  try {
+    const prefs = await api('/api/preferences');
+    if (prefs.provider && Array.from(providerSelect.options).some((o) => o.value === prefs.provider && !o.disabled)) { providerSelect.value = prefs.provider; await loadModelCatalog(); }
+    if (prefs.model) modelSelect.value = prefs.model;
+    if (prefs.temperature !== undefined) document.getElementById('temperature-control').value = prefs.temperature;
+    if (prefs.system_prompt) document.getElementById('system-prompt').value = prefs.system_prompt;
+    if (prefs.prompt_preset) presetSelect.value = prefs.prompt_preset;
+    document.getElementById('web-search-toggle').checked = Boolean(prefs.web_search);
+    document.getElementById('agent-mode-toggle').checked = Boolean(prefs.agent_mode);
+    document.getElementById('personal-memory').value = Array.isArray(prefs.personal_memory) ? prefs.personal_memory.join('\n') : '';
+  } catch (error) { document.getElementById('preferences-feedback').textContent = error.message; }
+}
+document.getElementById('save-preferences').addEventListener('click', async () => {
+  const feedback = document.getElementById('preferences-feedback');
+  const memory = document.getElementById('personal-memory').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  if (memory.length > 30 || memory.some((x) => x.length > 500)) { feedback.textContent = 'Maksimal 30 catatan, masing-masing 500 karakter.'; return; }
+  try {
+    await api('/api/preferences', { method: 'PUT', body: JSON.stringify({ provider: providerSelect.value, model: modelSelect.value || null, temperature: Number(document.getElementById('temperature-control').value), system_prompt: document.getElementById('system-prompt').value, web_search: document.getElementById('web-search-toggle').checked, agent_mode: document.getElementById('agent-mode-toggle').checked, prompt_preset: presetSelect.value, personal_memory: memory }) });
+    feedback.textContent = 'Preferensi dan memori tersimpan di akun.';
+  } catch (error) { feedback.textContent = error.message; }
+});
+
 async function checkApi() {
   try {
     const response = await fetch("/api/health", { headers: { Accept: "application/json" } });
@@ -417,13 +440,15 @@ async function initialize() {
     if (session) {
       setStatus("Login aktif", true);
       await refreshConversations();
+      await loadProviderSettings();
+      await loadPreferences();
     }
     supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
       setAuthenticatedUi();
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         setStatus("Login aktif", true);
-        window.setTimeout(() => refreshConversations().catch((error) => setStatus(error.message)), 0);
+        window.setTimeout(async () => { try { await refreshConversations(); await loadProviderSettings(); await loadPreferences(); } catch (error) { setStatus(error.message); } }, 0);
       }
       if (event === "SIGNED_OUT") startNewChat();
     });
