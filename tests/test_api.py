@@ -141,5 +141,40 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(rest.call_args.kwargs["payload"]["user_id"], "verified-user")
 
 
+    def test_provider_catalog_does_not_expose_credentials(self):
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "server-secret", "AI_MODEL": "openrouter/free"}):
+            response = client.get("/api/providers")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["providers"][0]["configured"])
+        self.assertNotIn("server-secret", response.text)
+
+    def test_chat_accepts_provider_model_and_generation_settings(self):
+        self.authenticated()
+        with patch("api.main.create_ai_reply", return_value={"role": "assistant", "content": "Hai"}) as ai:
+            response = client.post(
+                "/api/chat",
+                json={
+                    "messages": [{"role": "user", "content": "Halo"}],
+                    "provider": "bangunweb", "model": "bw-swift",
+                    "temperature": 0.3, "max_tokens": 512,
+                    "system_prompt": "Jawab ringkas",
+                },
+                headers={"Authorization": "Bearer verified-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["provider"], "bangunweb")
+        self.assertEqual(ai.call_args.kwargs["provider"], "bangunweb")
+        self.assertEqual(ai.call_args.kwargs["model"], "bw-swift")
+        self.assertEqual(ai.call_args.kwargs["max_tokens"], 512)
+
+    def test_chat_rejects_invalid_generation_settings(self):
+        self.authenticated()
+        response = client.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "Halo"}], "temperature": 3},
+            headers={"Authorization": "Bearer verified-token"},
+        )
+        self.assertEqual(response.status_code, 422)
+
 if __name__ == "__main__":
     unittest.main()
