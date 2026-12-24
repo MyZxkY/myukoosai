@@ -573,6 +573,8 @@ def save_conversation(payload: ConversationSave,
 def rename_conversation(conversation_id: UUID, payload: ConversationRename,
                         user: dict = Depends(verify_supabase_access_token),
                         authorization: str = Header(default="")) -> dict:
+    if not payload.title.strip():
+        raise HTTPException(status_code=422, detail="Nama percakapan tidak boleh kosong.")
     token = authorization.removeprefix("Bearer ").strip()
     rows = supabase_rest(
         "PATCH", "myukoosai_web_conversations", token,
