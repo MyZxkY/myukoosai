@@ -68,3 +68,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .chat-tools button:hover{border-color:rgba(155,140,255,.55);color:#eeeaff}
 #backup-feedback{color:#91a1bc;font-size:10px}
 @media(max-width:700px){.chat-tools{gap:5px}.chat-tools button{font-size:9px;padding:6px}}
+
+.save-preferences{display:inline-flex;margin:8px 0;border:1px solid var(--line);border-radius:7px;background:#18243a;color:#d9e1f2;padding:7px 11px;font:inherit;font-size:10px;cursor:pointer}
+#preferences-feedback{display:block;color:#91a1bc;font-size:10px;margin:4px 0}
