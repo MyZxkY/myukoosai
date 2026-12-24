@@ -65,9 +65,24 @@
             <label>Temperature <input id="temperature-control" type="number" min="0" max="2" step="0.1" value="0.7"></label>
           </div>
           <details class="advanced-prompt">
-            <summary>Instruksi khusus untuk AI</summary>
+            <summary>Instruksi & preset AI</summary>
+            <label class="preset-label" for="prompt-preset">Preset peran AI</label>
+            <select id="prompt-preset">
+              <option value="">Tanpa preset</option>
+              <option value="general">Asisten umum</option>
+              <option value="programmer">Programmer senior</option>
+              <option value="writer">Penulis kreatif</option>
+              <option value="tutor">Tutor belajar</option>
+            </select>
             <textarea id="system-prompt" rows="2" maxlength="8000" placeholder="Atur peran atau gaya jawaban AI (opsional)…"></textarea>
           </details>
+          <div class="chat-tools" aria-label="Ekspor dan backup">
+            <button type="button" id="export-chat">Unduh chat ini</button>
+            <button type="button" id="export-backup">Backup semua riwayat</button>
+            <button type="button" id="import-backup">Pulihkan backup</button>
+            <input type="file" id="backup-file" accept="application/json,.json" hidden>
+            <span id="backup-feedback" role="status"></span>
+          </div>
           <label class="sr-only" for="prompt">Tulis pesan</label>
           <textarea id="prompt" rows="1" placeholder="Tanyakan apa saja…" required></textarea>
           <div class="composer-footer"><span class="hint" id="composer-hint">Login untuk mulai menggunakan MyUkoosAI</span><button class="send" id="send-button" type="submit" aria-label="Kirim pesan">↑</button></div>
