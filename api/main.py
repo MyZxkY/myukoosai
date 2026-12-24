@@ -55,7 +55,7 @@ class ChatRequest(BaseModel):
     system_prompt: str | None = Field(default=None, max_length=8000)
     web_search: bool = False
     agent_mode: bool = False
-    plugins: list[Literal['web_search', 'knowledge_base', 'agent_mode']] | None = Field(default=None, max_length=3)
+    plugins: list[Literal['web_search', 'knowledge_base', 'agent_mode', 'calculator']] | None = Field(default=None, max_length=4)
 
 
 class ConversationSave(BaseModel):
@@ -82,7 +82,7 @@ class UserPreferences(BaseModel):
     agent_mode: bool | None = None
     prompt_preset: str | None = Field(default=None, max_length=40)
     personal_memory: list[str] | None = Field(default=None, max_length=30)
-    plugins: list[Literal['web_search', 'knowledge_base', 'agent_mode']] | None = Field(default=None, max_length=3)
+    plugins: list[Literal['web_search', 'knowledge_base', 'agent_mode', 'calculator']] | None = Field(default=None, max_length=4)
 
 def supabase_config() -> tuple[str, str]:
     url = os.getenv("SUPABASE_URL", "https://tcksspgmdncervbrjgji.supabase.co").rstrip("/")
