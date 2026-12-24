@@ -52,6 +52,19 @@ async function loadProviderSettings() {
 }
 
 providerSelect.addEventListener("change", loadModelCatalog);
+document.getElementById("refresh-models").addEventListener("click", async () => {
+  const button = document.getElementById("refresh-models");
+  const previous = button.textContent;
+  button.disabled = true;
+  button.textContent = "Memuat…";
+  try {
+    await loadModelCatalog();
+    setStatus("Daftar model diperbarui", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = previous;
+  }
+});
 
 const PROMPT_PRESETS = {
   general: "Kamu adalah asisten AI yang ramah, akurat, dan membantu. Jawab dalam bahasa yang digunakan pengguna.",
