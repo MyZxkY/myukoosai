@@ -59,7 +59,7 @@ class ApiTests(unittest.TestCase):
 
     def test_chat_uses_verified_identity(self):
         self.authenticated()
-        with patch("api.main.create_ai_reply", return_value={
+        with patch("api.main.load_user_data", return_value=({}, True)), patch("api.main.create_ai_reply", return_value={
             "role": "assistant", "content": "Hai!"
         }):
             response = client.post(
@@ -84,7 +84,7 @@ class ApiTests(unittest.TestCase):
         self.authenticated()
         with patch("api.main.supabase_rest", return_value=[{
             "title": "Catatan", "content": "Fakta khusus untuk konteks"
-        }]) as rest, patch("api.main.create_ai_reply", return_value={
+        }]) as rest, patch("api.main.load_user_data", return_value=({}, True)), patch("api.main.create_ai_reply", return_value={
             "role": "assistant", "content": "Jawaban"
         }) as ai:
             response = client.post(
@@ -97,7 +97,7 @@ class ApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertIn("Fakta khusus untuk konteks", ai.call_args.args[0][0].content)
-        self.assertEqual(rest.call_args.args[1], "myukoosai_web_knowledge")
+        self.assertTrue(any(call.args[1] == "myukoosai_web_knowledge" for call in rest.call_args_list))
 
     def test_conversation_list_uses_user_token(self):
         self.authenticated()
@@ -174,7 +174,7 @@ class ApiTests(unittest.TestCase):
 
     def test_chat_accepts_provider_model_and_generation_settings(self):
         self.authenticated()
-        with patch("api.main.create_ai_reply", return_value={"role": "assistant", "content": "Hai"}) as ai:
+        with patch("api.main.load_user_data", return_value=({}, True)), patch("api.main.create_ai_reply", return_value={"role": "assistant", "content": "Hai"}) as ai:
             response = client.post(
                 "/api/chat",
                 json={
