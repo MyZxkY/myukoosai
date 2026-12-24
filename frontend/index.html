@@ -60,8 +60,15 @@
           <div class="chat-controls">
             <label>Provider <select id="provider-select"><option value="openrouter">OpenRouter</option><option value="bangunweb">Bangunweb.com</option></select></label>
             <label>Model <select id="model-select"><option value="">Gunakan model default server</option></select></label>
-            <label class="toggle-control"><input id="web-search-toggle" type="checkbox"> Web Search</label>
-            <label class="toggle-control"><input id="agent-mode-toggle" type="checkbox"> Agent</label>
+            <details class="plugin-picker" open>
+              <summary>🔌 Pilih plugin</summary>
+              <div class="plugin-options">
+                <label class="plugin-option"><input id="web-search-toggle" type="checkbox"><span><strong>Web Search</strong><small>Telusuri web dan tampilkan URL sumber.</small></span></label>
+                <label class="plugin-option"><input id="knowledge-plugin-toggle" type="checkbox"><span><strong>Knowledge Base</strong><small>Gunakan dokumen terpilih sebagai konteks.</small></span></label>
+                <label class="plugin-option"><input id="agent-mode-toggle" type="checkbox"><span><strong>Agent Mode</strong><small>Rencanakan langkah sebelum menjawab.</small></span></label>
+              </div>
+              <span id="plugin-feedback" role="status"></span>
+            </details>
             <label>Temperature <input id="temperature-control" type="number" min="0" max="2" step="0.1" value="0.7"></label>
           </div>
           <details class="advanced-prompt">
