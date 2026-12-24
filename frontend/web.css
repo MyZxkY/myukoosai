@@ -84,3 +84,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:700px){.history-search-label,.history-search{display:none}}
 
 @media(max-width:700px){body.show-history .history-panel{display:block;position:fixed;z-index:6;left:62px;top:58px;bottom:0;width:min(300px,calc(100vw - 62px));margin:0;padding:12px;background:#0e1526;border-right:1px solid var(--line);box-shadow:18px 0 45px rgba(0,0,0,.4)}body.show-history .history-search-label,body.show-history .history-search{display:block}}
+
+
+/* Built-in plugin picker. */
+.plugin-picker{flex-basis:100%;border:1px solid var(--line);border-radius:10px;background:rgba(12,19,34,.72);padding:8px 10px}.plugin-picker summary{cursor:pointer;color:#c9c1ff;font-size:11px;font-weight:650;list-style-position:inside}.plugin-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.plugin-option{display:flex!important;align-items:flex-start!important;gap:8px!important;padding:9px;border:1px solid var(--line);border-radius:8px;background:#111a2c;cursor:pointer}.plugin-option input{margin:3px 0 0;accent-color:#9b8cff}.plugin-option span{display:grid;gap:3px}.plugin-option strong{color:#e5e9f5;font-size:10px}.plugin-option small{color:#8290aa;font-size:9px;line-height:1.35}#plugin-feedback{display:block;color:#91a1bc;font-size:9px;margin-top:6px}@media(max-width:700px){.plugin-options{grid-template-columns:1fr}.plugin-option{padding:8px}}
