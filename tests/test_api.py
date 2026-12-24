@@ -222,5 +222,43 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 415)
 
+    def test_plugin_catalog_lists_only_implemented_plugins(self):
+        response = client.get("/api/plugins")
+        self.assertEqual(response.status_code, 200)
+        plugin_ids = {item["id"] for item in response.json()["plugins"]}
+        self.assertEqual(plugin_ids, {"web_search", "knowledge_base", "agent_mode"})
+        self.assertTrue(all(item["available"] for item in response.json()["plugins"]))
+
+    def test_chat_runs_only_explicitly_selected_plugins(self):
+        self.authenticated()
+        with patch("api.main.load_user_data", return_value=({}, True)), \
+             patch("api.main.search_web_context") as search, \
+             patch("api.main.create_ai_reply", return_value={"role": "assistant", "content": "Jawaban"}) as ai:
+            response = client.post(
+                "/api/chat",
+                json={
+                    "messages": [{"role": "user", "content": "Halo"}],
+                    "web_search": True,
+                    "agent_mode": True,
+                    "plugins": [],
+                },
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        search.assert_not_called()
+        self.assertEqual(ai.call_count, 1)
+
+    def test_chat_rejects_unknown_plugin_id(self):
+        self.authenticated()
+        response = client.post(
+            "/api/chat",
+            json={
+                "messages": [{"role": "user", "content": "Halo"}],
+                "plugins": ["shell_access"],
+            },
+            headers={"Authorization": "Bearer user-token"},
+        )
+        self.assertEqual(response.status_code, 422)
+
 if __name__ == "__main__":
     unittest.main()
