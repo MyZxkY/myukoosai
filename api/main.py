@@ -374,7 +374,7 @@ def chat_endpoint(payload: ChatRequest, user: dict = Depends(verify_supabase_acc
         ids = ",".join(str(item) for item in payload.knowledge_ids)
         documents = supabase_rest(
             "GET", "myukoosai_web_knowledge", token,
-            params={"select": "title,content", "id": f"in.({ids})", "limit": "5"},
+            params={"select": "title,content", "id": f"in.({ids})", "user_id": f"eq.{user['id']}", "limit": "5"},
         )
         if documents:
             knowledge_context = "\n\n".join(
@@ -493,7 +493,7 @@ def list_knowledge(user: dict = Depends(verify_supabase_access_token),
     token = authorization.removeprefix("Bearer ").strip()
     return supabase_rest(
         "GET", "myukoosai_web_knowledge", token,
-        params={"select": "id,title,created_at,updated_at", "order": "updated_at.desc", "limit": "50"},
+        params={"select": "id,title,created_at,updated_at", "user_id": f"eq.{user['id']}", "order": "updated_at.desc", "limit": "50"},
     )
 
 
@@ -506,7 +506,7 @@ def create_knowledge(payload: KnowledgeSave,
     rows = supabase_rest(
         "POST", "myukoosai_web_knowledge", token,
         params={"select": "id,title,created_at,updated_at"},
-        payload={"user_id": user["id"], "title": payload.title, "content": content},
+        payload={"user_id": user["id"], "title": payload.title.strip(), "content": content},
         prefer="return=representation",
     )
     if not rows:
@@ -533,7 +533,7 @@ def list_conversations(user: dict = Depends(verify_supabase_access_token),
     return supabase_rest(
         "GET", "myukoosai_web_conversations",
         token,
-        params={"select": "id,title,messages,created_at,updated_at", "order": "updated_at.desc", "limit": "100"},
+        params={"select": "id,title,messages,created_at,updated_at", "user_id": f"eq.{user['id']}", "order": "updated_at.desc", "limit": "100"},
     )
 
 
@@ -541,6 +541,8 @@ def list_conversations(user: dict = Depends(verify_supabase_access_token),
 def save_conversation(payload: ConversationSave,
                       user: dict = Depends(verify_supabase_access_token),
                       authorization: str = Header(default="")) -> dict:
+    if not payload.title.strip():
+        raise HTTPException(status_code=422, detail="Nama percakapan tidak boleh kosong.")
     token = authorization.removeprefix("Bearer ").strip()
     record = {
         "user_id": user["id"],
@@ -552,7 +554,7 @@ def save_conversation(payload: ConversationSave,
         rows = supabase_rest(
             "PATCH", "myukoosai_web_conversations",
             token,
-            params={"id": f"eq.{payload.id}", "select": "id,title,messages,created_at,updated_at"},
+            params={"id": f"eq.{payload.id}", "user_id": f"eq.{user['id']}", "select": "id,title,messages,created_at,updated_at"},
             payload=record,
             prefer="return=representation",
         )
