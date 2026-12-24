@@ -316,15 +316,18 @@ def get_preferences(user: dict = Depends(verify_supabase_access_token), authoriz
     return {key: data[key] for key in PREFERENCE_FIELDS if key in data}
 @app.put('/api/preferences', tags=['preferences'])
 def save_preferences(payload: UserPreferences, user: dict = Depends(verify_supabase_access_token), authorization: str = Header(default='')) -> dict:
-    token = authorization.removeprefix('Bearer ').strip()
-    data, exists = load_user_data(token)
+    # Validate and normalize the complete payload before making any database request.
     updates = payload.model_dump(exclude_unset=True)
     if 'personal_memory' in updates:
         cleaned = []
         for item in (updates['personal_memory'] or []):
-            if not isinstance(item, str) or len(item.strip()) > 500: raise HTTPException(status_code=422, detail='Memori maksimal 500 karakter per catatan.')
-            if item.strip(): cleaned.append(item.strip())
+            if not isinstance(item, str) or len(item.strip()) > 500:
+                raise HTTPException(status_code=422, detail='Memori maksimal 500 karakter per catatan.')
+            if item.strip():
+                cleaned.append(item.strip())
         updates['personal_memory'] = cleaned
+    token = authorization.removeprefix('Bearer ').strip()
+    data, exists = load_user_data(token)
     data.update(updates)
     record = {'user_id': user['id'], 'data': data, 'updated_at': datetime.now(timezone.utc).isoformat()}
     if exists:
