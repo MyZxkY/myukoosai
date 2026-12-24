@@ -142,6 +142,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(rest.call_args.kwargs["payload"]["user_id"], "verified-user")
 
 
+    def test_preferences_read_uses_authenticated_user_token(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[{"data": {"personal_memory": ["Belajar Python"], "temperature": 0.4, "secret_other": "hidden"}}]) as rest:
+            response = client.get("/api/preferences", headers={"Authorization": "Bearer user-token"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["personal_memory"], ["Belajar Python"])
+        self.assertNotIn("secret_other", response.text)
+        self.assertEqual(rest.call_args.args[:3], ("GET", "myukoosai_user_data", "user-token"))
+
+    def test_preferences_update_preserves_unrelated_user_data(self):
+        self.authenticated()
+        with patch("api.main.load_user_data", return_value=({"favorite_models": ["model-x"]}, True)), patch("api.main.supabase_rest", return_value=[{"user_id": "verified-user"}]) as save:
+            response = client.put("/api/preferences", json={"personal_memory": ["Membangun aplikasi"], "temperature": 0.5}, headers={"Authorization": "Bearer user-token"})
+        self.assertEqual(response.status_code, 200)
+        stored = save.call_args.kwargs["payload"]["data"]
+        self.assertEqual(stored["favorite_models"], ["model-x"])
+        self.assertEqual(stored["personal_memory"], ["Membangun aplikasi"])
+
+    def test_preferences_reject_long_memory_items(self):
+        self.authenticated()
+        response = client.put("/api/preferences", json={"personal_memory": ["x" * 501]}, headers={"Authorization": "Bearer user-token"})
+        self.assertEqual(response.status_code, 422)
+
     def test_provider_catalog_does_not_expose_credentials(self):
         with patch.dict("os.environ", {"OPENROUTER_API_KEY": "server-secret", "AI_MODEL": "openrouter/free"}):
             response = client.get("/api/providers")
