@@ -9,6 +9,48 @@ const authFeedback = document.getElementById("auth-feedback");
 const authSwitch = document.getElementById("auth-switch");
 const authSubmit = document.getElementById("auth-submit");
 const historyList = document.getElementById("history-list");
+const providerSelect = document.getElementById("provider-select");
+const modelSelect = document.getElementById("model-select");
+
+async function loadModelCatalog() {
+  const provider = providerSelect.value;
+  modelSelect.replaceChildren();
+  const fallback = document.createElement("option");
+  fallback.value = "";
+  fallback.textContent = "Gunakan model default server";
+  modelSelect.appendChild(fallback);
+  try {
+    const response = await fetch(`/api/models?provider=${encodeURIComponent(provider)}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Katalog model tidak tersedia.");
+    for (const model of data.models || []) {
+      const option = document.createElement("option");
+      option.value = model.id;
+      option.textContent = model.name || model.id;
+      modelSelect.appendChild(option);
+    }
+  } catch (error) {
+    setStatus(error.message);
+  }
+}
+
+async function loadProviderSettings() {
+  try {
+    const response = await fetch("/api/providers");
+    if (!response.ok) throw new Error("Konfigurasi provider tidak tersedia.");
+    const data = await response.json();
+    const configured = new Set((data.providers || []).filter((item) => item.configured).map((item) => item.id));
+    for (const option of providerSelect.options) {
+      option.disabled = !configured.has(option.value);
+    }
+    if (configured.has(data.default_provider)) providerSelect.value = data.default_provider;
+    await loadModelCatalog();
+  } catch (error) {
+    setStatus(error.message);
+  }
+}
+
+providerSelect.addEventListener("change", loadModelCatalog);
 
 let supabase = null;
 let session = null;
@@ -377,6 +419,13 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({
         messages: currentMessages.slice(-30),
         knowledge_ids: Array.from(selectedKnowledgeIds).slice(0, 5),
+        provider: providerSelect.value,
+        model: modelSelect.value || null,
+        temperature: Number(document.getElementById("temperature-control").value),
+        max_tokens: 2048,
+        system_prompt: document.getElementById("system-prompt").value.trim() || null,
+        web_search: document.getElementById("web-search-toggle").checked,
+        agent_mode: document.getElementById("agent-mode-toggle").checked,
       }),
     });
     currentMessages.push(reply.message);
