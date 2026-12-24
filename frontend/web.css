@@ -82,3 +82,5 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .message-copy{align-self:flex-end;border:1px solid rgba(160,180,220,.16);border-radius:6px;background:rgba(8,13,25,.28);color:#aebbd2;padding:3px 8px;font:inherit;font-size:9px;cursor:pointer;opacity:.78}
 .message-copy:hover{opacity:1;border-color:rgba(155,140,255,.55);color:#fff}
 @media(max-width:700px){.history-search-label,.history-search{display:none}}
+
+@media(max-width:700px){body.show-history .history-panel{display:block;position:fixed;z-index:6;left:62px;top:58px;bottom:0;width:min(300px,calc(100vw - 62px));margin:0;padding:12px;background:#0e1526;border-right:1px solid var(--line);box-shadow:18px 0 45px rgba(0,0,0,.4)}body.show-history .history-search-label,body.show-history .history-search{display:block}}
