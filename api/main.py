@@ -348,6 +348,8 @@ def extract_uploaded_document(payload: KnowledgeSave) -> str:
             raise HTTPException(status_code=422, detail="File rusak atau tidak dapat dibaca.")
         except ImportError:
             raise HTTPException(status_code=503, detail="Ekstraktor dokumen belum tersedia.")
+        except Exception:
+            raise HTTPException(status_code=422, detail="File rusak atau tidak dapat diekstrak.")
     if not content:
         raise HTTPException(status_code=422, detail="Dokumen kosong atau tidak memiliki teks.")
     if len(content) > 20000:
