@@ -391,6 +391,24 @@ document.getElementById("export-chat").addEventListener("click", () => {
   document.getElementById("backup-feedback").textContent = "Chat berhasil diekspor.";
 });
 
+document.getElementById("copy-chat").addEventListener("click", async () => {
+  const feedback = document.getElementById("backup-feedback");
+  const transcript = currentMessages
+    .filter((item) => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+    .map((item) => `${item.role === "user" ? "Pengguna" : "MyUkoosAI"}:\\n${item.content}`)
+    .join("\\n\\n");
+  if (!transcript) {
+    feedback.textContent = "Belum ada pesan untuk disalin.";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(transcript);
+    feedback.textContent = "Seluruh percakapan berhasil disalin.";
+  } catch {
+    feedback.textContent = "Clipboard tidak tersedia. Gunakan tombol Unduh chat ini.";
+  }
+});
+
 document.getElementById("export-backup").addEventListener("click", async () => {
   const feedback = document.getElementById("backup-feedback");
   try {
