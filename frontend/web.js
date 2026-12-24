@@ -181,6 +181,29 @@ async function refreshConversations() {
     title.textContent = row.title || "Percakapan baru";
     open.appendChild(title);
     open.addEventListener("click", () => openConversation(row));
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.className = "history-rename";
+    rename.textContent = "✎";
+    rename.title = "Ubah nama percakapan";
+    rename.setAttribute("aria-label", `Ubah nama ${row.title || "percakapan"}`);
+    rename.addEventListener("click", async () => {
+      const nextTitle = window.prompt("Nama percakapan:", row.title || "");
+      if (nextTitle === null) return;
+      const titleValue = nextTitle.trim();
+      if (!titleValue || titleValue.length > 160) {
+        authFeedback.textContent = "Nama wajib diisi dan maksimal 160 karakter.";
+        return;
+      }
+      try {
+        await api(`/api/conversations/${encodeURIComponent(row.id)}`, {
+          method: "PATCH", body: JSON.stringify({ title: titleValue }),
+        });
+        await refreshConversations();
+      } catch (error) {
+        authFeedback.textContent = error.message;
+      }
+    });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "history-delete";
@@ -197,7 +220,7 @@ async function refreshConversations() {
         authFeedback.textContent = error.message;
       }
     });
-    wrapper.append(open, remove);
+    wrapper.append(open, rename, remove);
     historyList.appendChild(wrapper);
   }
   filterHistory();
