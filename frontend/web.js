@@ -281,6 +281,7 @@ document.getElementById("knowledge-form").addEventListener("submit", async (even
 });
 
 function openConversation(row) {
+  document.body.classList.remove("show-history");
   currentConversationId = row.id;
   currentMessages = Array.isArray(row.messages) ? row.messages : [];
   renderMessages();
@@ -497,14 +498,22 @@ document.querySelectorAll("[data-prompt]").forEach((button) => {
   });
 });
 
-document.getElementById("new-chat").addEventListener("click", startNewChat);
+document.getElementById("new-chat").addEventListener("click", () => {
+  document.body.classList.remove("show-history");
+  startNewChat();
+});
 document.getElementById("nav-chat").addEventListener("click", () => {
+  document.body.classList.remove("show-history");
   document.getElementById("page-title").textContent = "Chat AI";
   startNewChat();
 });
 document.getElementById("nav-history").addEventListener("click", () => {
   document.getElementById("page-title").textContent = "Riwayat";
-  document.getElementById("history-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (window.matchMedia("(max-width: 700px)").matches) {
+    document.body.classList.toggle("show-history");
+  } else {
+    document.getElementById("history-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   refreshConversations().catch((error) => setStatus(error.message));
 });
 document.getElementById("nav-knowledge").addEventListener("click", async () => {
