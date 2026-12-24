@@ -52,6 +52,19 @@ async function loadProviderSettings() {
 
 providerSelect.addEventListener("change", loadModelCatalog);
 
+const PROMPT_PRESETS = {
+  general: "Kamu adalah asisten AI yang ramah, akurat, dan membantu. Jawab dalam bahasa yang digunakan pengguna.",
+  programmer: "Kamu adalah programmer senior. Berikan solusi yang aman, efisien, mudah dipahami, dan sertakan kode lengkap bila diperlukan.",
+  writer: "Kamu adalah penulis kreatif. Buat tulisan yang menarik, natural, jelas, dan sesuai tujuan pengguna.",
+  tutor: "Kamu adalah tutor yang sabar. Jelaskan konsep secara bertahap dengan contoh sederhana dan periksa pemahaman pengguna.",
+};
+const presetSelect = document.getElementById("prompt-preset");
+presetSelect.addEventListener("change", () => {
+  const preset = PROMPT_PRESETS[presetSelect.value];
+  if (preset) document.getElementById("system-prompt").value = preset;
+});
+
+
 let supabase = null;
 let session = null;
 let currentConversationId = null;
@@ -265,6 +278,115 @@ async function persistConversation() {
   currentConversationId = saved.id;
   await refreshConversations();
 }
+
+
+function downloadJson(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function downloadText(filename, content, type = "text/markdown") {
+  const blob = new Blob([content], { type: `${type};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById("export-chat").addEventListener("click", () => {
+  if (!session || !currentMessages.length) {
+    document.getElementById("backup-feedback").textContent = "Belum ada chat untuk diunduh.";
+    return;
+  }
+  const safeMessages = currentMessages.filter((item) =>
+    item && ["user", "assistant"].includes(item.role) && typeof item.content === "string"
+  );
+  const title = (safeMessages.find((item) => item.role === "user")?.content || "chat")
+    .slice(0, 48).replace(/[^a-z0-9-_]+/gi, "-");
+  downloadText(`myukoosai-${title}.md`,
+    `# MyUkoosAI — ${title}\n\n` + safeMessages.map((item) =>
+      `## ${item.role === "user" ? "Pengguna" : "MyUkoosAI"}\n\n${item.content}`
+    ).join("\n\n---\n\n"));
+  document.getElementById("backup-feedback").textContent = "Chat berhasil diekspor.";
+});
+
+document.getElementById("export-backup").addEventListener("click", async () => {
+  const feedback = document.getElementById("backup-feedback");
+  try {
+    const rows = await api("/api/conversations");
+    downloadJson("myukoosai-backup.json", {
+      version: 1,
+      exported_at: new Date().toISOString(),
+      conversations: rows.map((row) => ({
+        title: row.title || "Percakapan baru",
+        messages: Array.isArray(row.messages) ? row.messages : [],
+      })),
+    });
+    feedback.textContent = `Backup ${rows.length} percakapan berhasil dibuat.`;
+  } catch (error) { feedback.textContent = error.message; }
+});
+
+document.getElementById("import-backup").addEventListener("click", () => {
+  document.getElementById("backup-file").click();
+});
+
+document.getElementById("backup-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  const feedback = document.getElementById("backup-feedback");
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    feedback.textContent = "Ukuran backup maksimal 5 MB.";
+    return;
+  }
+  try {
+    const backup = JSON.parse(await file.text());
+    if (!backup || typeof backup !== "object" || !Array.isArray(backup.conversations) ||
+        backup.conversations.length < 1 || backup.conversations.length > 100) {
+      throw new Error("Format backup tidak valid (maksimal 100 percakapan).");
+    }
+    const prepared = [];
+    let totalMessages = 0;
+    for (const conversation of backup.conversations) {
+      if (!conversation || !Array.isArray(conversation.messages) ||
+          conversation.messages.length < 1 || conversation.messages.length > 100) {
+        throw new Error("Setiap chat harus berisi 1–100 pesan.");
+      }
+      const messages = conversation.messages.map((message) => {
+        if (!message || !["user", "assistant"].includes(message.role) ||
+            typeof message.content !== "string" || message.content.length > 12000) {
+          throw new Error("Ada pesan dengan format atau panjang yang tidak valid.");
+        }
+        return { role: message.role, content: message.content };
+      });
+      totalMessages += messages.length;
+      if (totalMessages > 10000) throw new Error("Backup melebihi batas 10.000 pesan.");
+      const title = typeof conversation.title === "string"
+        ? conversation.title.trim().slice(0, 150) : "Impor percakapan";
+      prepared.push({ title: title || "Impor percakapan", messages });
+    }
+    if (!window.confirm(`Pulihkan ${prepared.length} percakapan ke akun ini? Chat yang sudah ada tidak akan dihapus.`)) return;
+    let restored = 0;
+    for (const conversation of prepared) {
+      await api("/api/conversations", {
+        method: "POST",
+        body: JSON.stringify(conversation),
+      });
+      restored += 1;
+    }
+    await refreshConversations();
+    feedback.textContent = `Berhasil memulihkan ${restored} percakapan.`;
+  } catch (error) {
+    feedback.textContent = error.message || "File backup gagal diproses.";
+  }
+});
 
 async function checkApi() {
   try {
