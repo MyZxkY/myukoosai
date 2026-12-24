@@ -50,3 +50,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .knowledge-item small{color:#71809a;font-size:10px}
 .knowledge-item button{border:0;background:transparent;color:#d38d9c;cursor:pointer}
 @media(max-width:700px){.knowledge-panel{width:calc(100% - 24px);margin:25px auto}.knowledge-heading{display:block}.knowledge-close{margin-top:10px}.knowledge-form{grid-template-columns:1fr}.knowledge-form .auth-submit{width:100%}}
+
+.chat-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px 4px}
+.chat-controls label{display:flex;align-items:center;gap:6px;color:#8492ad;font-size:10px}
+.chat-controls select,.chat-controls input[type=number]{max-width:170px;border:1px solid var(--line);border-radius:7px;background:#0b1221;color:var(--text);padding:7px 8px;font:inherit;font-size:10px}
+.chat-controls .toggle-control{gap:5px}
+.chat-controls input[type=checkbox]{accent-color:#9b8cff}
+.advanced-prompt{padding:5px 12px;color:#aab6cd;font-size:10px}
+.advanced-prompt summary{cursor:pointer}
+.advanced-prompt textarea{display:block;width:100%;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#0b1221;color:var(--text);padding:9px;font:inherit;font-size:11px;resize:vertical}
+@media(max-width:700px){.chat-controls{gap:7px}.chat-controls label{font-size:9px}.chat-controls select{max-width:135px}}
