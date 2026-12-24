@@ -658,7 +658,17 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
-promptBox.addEventListener("input", () => {
+function resizeComposer() {
+  promptBox.style.height = "auto";
+  promptBox.style.height = `${Math.min(promptBox.scrollHeight, 160)}px`;
+}
+
+promptBox.addEventListener("input", resizeComposer);
+promptBox.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+  }
 });
 
 initialize();
