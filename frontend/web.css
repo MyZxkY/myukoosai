@@ -98,3 +98,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .history-rename{border:0;background:transparent;color:#8290aa;cursor:pointer;font-size:12px;padding:2px 4px}
 .history-rename:hover{color:#c9c1ff}
 .history-delete:hover{color:#ff9eae}
+
+#copy-chat{border-color:rgba(155,140,255,.28);color:#c9c1ff}
+#copy-chat:focus-visible,.history-rename:focus-visible,.refresh-models:focus-visible{outline:2px solid #9b8cff;outline-offset:2px}
