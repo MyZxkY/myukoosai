@@ -432,6 +432,7 @@ async function loadPreferences() {
     if (prefs.provider && Array.from(providerSelect.options).some((o) => o.value === prefs.provider && !o.disabled)) { providerSelect.value = prefs.provider; await loadModelCatalog(); }
     if (prefs.model) modelSelect.value = prefs.model;
     if (prefs.temperature !== undefined) document.getElementById('temperature-control').value = prefs.temperature;
+    if (prefs.max_tokens !== undefined) document.getElementById('max-tokens-control').value = prefs.max_tokens;
     if (prefs.system_prompt) document.getElementById('system-prompt').value = prefs.system_prompt;
     if (prefs.prompt_preset) presetSelect.value = prefs.prompt_preset;
     document.getElementById('web-search-toggle').checked = Boolean(prefs.web_search);
@@ -450,7 +451,7 @@ document.getElementById('save-preferences').addEventListener('click', async () =
   const memory = document.getElementById('personal-memory').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   if (memory.length > 30 || memory.some((x) => x.length > 500)) { feedback.textContent = 'Maksimal 30 catatan, masing-masing 500 karakter.'; return; }
   try {
-    await api('/api/preferences', { method: 'PUT', body: JSON.stringify({ provider: providerSelect.value, model: modelSelect.value || null, temperature: Number(document.getElementById('temperature-control').value), system_prompt: document.getElementById('system-prompt').value, web_search: document.getElementById('web-search-toggle').checked, agent_mode: document.getElementById('agent-mode-toggle').checked, plugins: getSelectedPlugins(), prompt_preset: presetSelect.value, personal_memory: memory }) });
+    await api('/api/preferences', { method: 'PUT', body: JSON.stringify({ provider: providerSelect.value, model: modelSelect.value || null, temperature: Number(document.getElementById('temperature-control').value), max_tokens: Number(document.getElementById('max-tokens-control').value), system_prompt: document.getElementById('system-prompt').value, web_search: document.getElementById('web-search-toggle').checked, agent_mode: document.getElementById('agent-mode-toggle').checked, plugins: getSelectedPlugins(), prompt_preset: presetSelect.value, personal_memory: memory }) });
     feedback.textContent = 'Preferensi dan memori tersimpan di akun.';
   } catch (error) { feedback.textContent = error.message; }
 });
@@ -626,7 +627,7 @@ form.addEventListener("submit", async (event) => {
         provider: providerSelect.value,
         model: modelSelect.value || null,
         temperature: Number(document.getElementById("temperature-control").value),
-        max_tokens: 2048,
+        max_tokens: Number(document.getElementById("max-tokens-control").value),
         system_prompt: document.getElementById("system-prompt").value.trim() || null,
         web_search: document.getElementById("web-search-toggle").checked,
         agent_mode: document.getElementById("agent-mode-toggle").checked,
