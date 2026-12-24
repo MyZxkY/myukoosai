@@ -314,6 +314,7 @@ function getSelectedPlugins() {
   if (document.getElementById("web-search-toggle").checked) plugins.push("web_search");
   if (document.getElementById("knowledge-plugin-toggle").checked) plugins.push("knowledge_base");
   if (document.getElementById("agent-mode-toggle").checked) plugins.push("agent_mode");
+  if (document.getElementById("calculator-plugin-toggle").checked) plugins.push("calculator");
   return plugins;
 }
 
@@ -439,6 +440,7 @@ async function loadPreferences() {
       document.getElementById('web-search-toggle').checked = prefs.plugins.includes('web_search');
       document.getElementById('knowledge-plugin-toggle').checked = prefs.plugins.includes('knowledge_base');
       document.getElementById('agent-mode-toggle').checked = prefs.plugins.includes('agent_mode');
+      document.getElementById('calculator-plugin-toggle').checked = prefs.plugins.includes('calculator');
     }
     document.getElementById('personal-memory').value = Array.isArray(prefs.personal_memory) ? prefs.personal_memory.join('\n') : '';
   } catch (error) { document.getElementById('preferences-feedback').textContent = error.message; }
