@@ -94,3 +94,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .refresh-models{border:1px solid var(--line);border-radius:7px;background:#111a2c;color:#aebbd2;padding:7px 9px;font:inherit;font-size:10px;cursor:pointer}
 .refresh-models:hover{border-color:rgba(155,140,255,.55);color:#eeeaff}
 .refresh-models:disabled{opacity:.55;cursor:wait}
+
+.history-rename{border:0;background:transparent;color:#8290aa;cursor:pointer;font-size:12px;padding:2px 4px}
+.history-rename:hover{color:#c9c1ff}
+.history-delete:hover{color:#ff9eae}
