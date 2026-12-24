@@ -75,6 +75,10 @@
               <option value="tutor">Tutor belajar</option>
             </select>
             <textarea id="system-prompt" rows="2" maxlength="8000" placeholder="Atur peran atau gaya jawaban AI (opsional)…"></textarea>
+            <label class="preset-label" for="personal-memory">Memori pribadi (satu catatan per baris, maks. 30)</label>
+            <textarea id="personal-memory" rows="3" maxlength="15000" placeholder="Contoh: Saya sedang belajar Python.&#10;Saya suka jawaban singkat."></textarea>
+            <button type="button" id="save-preferences" class="save-preferences">Simpan preferensi & memori</button>
+            <span id="preferences-feedback" role="status"></span>
           </details>
           <div class="chat-tools" aria-label="Ekspor dan backup">
             <button type="button" id="export-chat">Unduh chat ini</button>
