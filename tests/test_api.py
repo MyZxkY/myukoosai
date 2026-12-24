@@ -145,6 +145,29 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_knowledge_list_is_scoped_to_verified_user(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[]) as rest:
+            response = client.get("/api/knowledge", headers={"Authorization": "Bearer user-token"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rest.call_args.kwargs["params"]["user_id"], "eq.verified-user")
+
+    def test_selected_knowledge_query_is_scoped_to_verified_user(self):
+        self.authenticated()
+        with patch("api.main.supabase_rest", return_value=[{"title": "Private", "content": "Only my data"}]) as rest, \\
+             patch("api.main.load_user_data", return_value=({}, True)), \\
+             patch("api.main.create_ai_reply", return_value={"role": "assistant", "content": "OK"}):
+            response = client.post(
+                "/api/chat",
+                json={"messages": [{"role": "user", "content": "Summarize"}],
+                      "plugins": ["knowledge_base"],
+                      "knowledge_ids": ["11111111-1111-4111-8111-111111111111"]},
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        knowledge_calls = [call for call in rest.call_args_list if call.args[1] == "myukoosai_web_knowledge"]
+        self.assertEqual(knowledge_calls[0].kwargs["params"]["user_id"], "eq.verified-user")
+
     def test_knowledge_upload_rejects_oversized_document(self):
         self.authenticated()
         response = client.post(
