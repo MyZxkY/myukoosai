@@ -1,4 +1,5 @@
 """Tests for the standalone FastAPI backend and web shell."""
+import base64
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -175,6 +176,28 @@ class ApiTests(unittest.TestCase):
             headers={"Authorization": "Bearer verified-token"},
         )
         self.assertEqual(response.status_code, 422)
+
+    def test_knowledge_upload_extracts_text_file(self):
+        self.authenticated()
+        encoded = base64.b64encode(b"Dokumen percobaan").decode("ascii")
+        with patch("api.main.supabase_rest", return_value=[{"id": "doc-1", "title": "catatan.txt"}]) as save:
+            response = client.post(
+                "/api/knowledge",
+                json={"title": "catatan.txt", "filename": "catatan.txt", "content_base64": encoded},
+                headers={"Authorization": "Bearer verified-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(save.call_args.kwargs["payload"]["content"], "Dokumen percobaan")
+
+    def test_knowledge_upload_rejects_unsupported_extension(self):
+        self.authenticated()
+        encoded = base64.b64encode(b"binary").decode("ascii")
+        response = client.post(
+            "/api/knowledge",
+            json={"title": "bad.exe", "filename": "bad.exe", "content_base64": encoded},
+            headers={"Authorization": "Bearer verified-token"},
+        )
+        self.assertEqual(response.status_code, 415)
 
 if __name__ == "__main__":
     unittest.main()
