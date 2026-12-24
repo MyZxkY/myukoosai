@@ -142,6 +142,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(rest.call_args.kwargs["payload"]["user_id"], "verified-user")
 
 
+    def test_conversation_rename_uses_verified_user_scope(self):
+        self.authenticated()
+        conversation_id = "11111111-1111-4111-8111-111111111111"
+        with patch("api.main.supabase_rest", return_value=[{"id": conversation_id, "title": "Judul baru"}]) as rest:
+            response = client.patch(
+                f"/api/conversations/{conversation_id}",
+                json={"title": "Judul baru"},
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rest.call_args.args[:3], ("PATCH", "myukoosai_web_conversations", "user-token"))
+        self.assertEqual(rest.call_args.kwargs["params"]["user_id"], "eq.verified-user")
+        self.assertEqual(rest.call_args.kwargs["payload"]["title"], "Judul baru")
+
+    def test_conversation_rename_rejects_blank_title(self):
+        self.authenticated()
+        response = client.patch(
+            "/api/conversations/11111111-1111-4111-8111-111111111111",
+            json={"title": "   "},
+            headers={"Authorization": "Bearer user-token"},
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_preferences_read_uses_authenticated_user_token(self):
         self.authenticated()
         with patch("api.main.supabase_rest", return_value=[{"data": {"personal_memory": ["Belajar Python"], "temperature": 0.4, "secret_other": "hidden"}}]) as rest:
