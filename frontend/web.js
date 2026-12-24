@@ -9,6 +9,7 @@ const authFeedback = document.getElementById("auth-feedback");
 const authSwitch = document.getElementById("auth-switch");
 const authSubmit = document.getElementById("auth-submit");
 const historyList = document.getElementById("history-list");
+const historySearch = document.getElementById("history-search");
 const providerSelect = document.getElementById("provider-select");
 const modelSelect = document.getElementById("model-select");
 
@@ -95,7 +96,24 @@ function renderMessages() {
   for (const message of currentMessages) {
     const item = document.createElement("div");
     item.className = `message ${message.role === "user" ? "user" : "assistant"}`;
-    item.textContent = message.content;
+    const content = document.createElement("span");
+    content.className = "message-content";
+    content.textContent = message.content;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "message-copy";
+    copy.textContent = "Salin";
+    copy.setAttribute("aria-label", "Salin isi pesan");
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(message.content);
+        copy.textContent = "Tersalin";
+        window.setTimeout(() => { copy.textContent = "Salin"; }, 1400);
+      } catch {
+        setStatus("Clipboard tidak tersedia di browser ini.");
+      }
+    });
+    item.append(content, copy);
     messagesNode.appendChild(item);
   }
   messagesNode.scrollTop = messagesNode.scrollHeight;
@@ -169,7 +187,17 @@ async function refreshConversations() {
     wrapper.append(open, remove);
     historyList.appendChild(wrapper);
   }
+  filterHistory();
 }
+
+function filterHistory() {
+  const query = historySearch.value.trim().toLocaleLowerCase("id");
+  for (const row of historyList.querySelectorAll(".history-row")) {
+    row.hidden = query.length > 0 && !row.textContent.toLocaleLowerCase("id").includes(query);
+  }
+}
+
+historySearch.addEventListener("input", filterHistory);
 
 async function loadKnowledge() {
   const list = document.getElementById("knowledge-list");
