@@ -60,3 +60,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .advanced-prompt summary{cursor:pointer}
 .advanced-prompt textarea{display:block;width:100%;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#0b1221;color:var(--text);padding:9px;font:inherit;font-size:11px;resize:vertical}
 @media(max-width:700px){.chat-controls{gap:7px}.chat-controls label{font-size:9px}.chat-controls select{max-width:135px}}
+
+.preset-label{display:inline-flex;align-items:center;margin:8px 8px 8px 0;color:#aab6cd;font-size:10px}
+.advanced-prompt select{border:1px solid var(--line);border-radius:7px;background:#0b1221;color:var(--text);padding:7px 9px;font:inherit;font-size:10px}
+.chat-tools{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:5px 12px 9px}
+.chat-tools button{border:1px solid var(--line);border-radius:7px;background:#111a2c;color:#aebbd2;padding:6px 9px;font:inherit;font-size:10px;cursor:pointer}
+.chat-tools button:hover{border-color:rgba(155,140,255,.55);color:#eeeaff}
+#backup-feedback{color:#91a1bc;font-size:10px}
+@media(max-width:700px){.chat-tools{gap:5px}.chat-tools button{font-size:9px;padding:6px}}
