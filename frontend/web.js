@@ -607,6 +607,16 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const value = promptBox.value.trim();
   if (!value || !session || sending) return;
+  const temperature = Number(document.getElementById("temperature-control").value);
+  const maxTokens = Number(document.getElementById("max-tokens-control").value);
+  if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+    document.getElementById("preferences-feedback").textContent = "Temperature harus antara 0 sampai 2.";
+    return;
+  }
+  if (!Number.isInteger(maxTokens) || maxTokens < 64 || maxTokens > 8192) {
+    document.getElementById("preferences-feedback").textContent = "Max token harus bilangan bulat antara 64 sampai 8192.";
+    return;
+  }
   sending = true;
   document.getElementById("send-button").disabled = true;
   promptBox.disabled = true;
@@ -626,8 +636,8 @@ form.addEventListener("submit", async (event) => {
         knowledge_ids: Array.from(selectedKnowledgeIds).slice(0, 5),
         provider: providerSelect.value,
         model: modelSelect.value || null,
-        temperature: Number(document.getElementById("temperature-control").value),
-        max_tokens: Number(document.getElementById("max-tokens-control").value),
+        temperature,
+        max_tokens: maxTokens,
         system_prompt: document.getElementById("system-prompt").value.trim() || null,
         web_search: document.getElementById("web-search-toggle").checked,
         agent_mode: document.getElementById("agent-mode-toggle").checked,
