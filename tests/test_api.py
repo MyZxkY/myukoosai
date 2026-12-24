@@ -109,6 +109,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()[0]["title"], "Test")
         self.assertEqual(rest.call_args.args[:3], ("GET", "myukoosai_web_conversations", "user-token"))
+        self.assertEqual(rest.call_args.kwargs["params"]["user_id"], "eq.verified-user")
 
     def test_conversation_save_is_scoped_to_verified_user(self):
         self.authenticated()
@@ -120,6 +121,29 @@ class ApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(rest.call_args.kwargs["payload"]["user_id"], "verified-user")
+        self.assertEqual(rest.call_args.kwargs["payload"]["title"], "Test")
+
+    def test_conversation_update_is_scoped_to_verified_user(self):
+        self.authenticated()
+        conversation_id = "11111111-1111-4111-8111-111111111111"
+        with patch("api.main.supabase_rest", return_value=[{"id": conversation_id}]) as rest:
+            response = client.post(
+                "/api/conversations",
+                json={"id": conversation_id, "title": "  Judul  ", "messages": [{"role": "user", "content": "Halo"}]},
+                headers={"Authorization": "Bearer user-token"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rest.call_args.kwargs["params"]["user_id"], "eq.verified-user")
+        self.assertEqual(rest.call_args.kwargs["payload"]["title"], "Judul")
+
+    def test_conversation_save_rejects_whitespace_title(self):
+        self.authenticated()
+        response = client.post(
+            "/api/conversations",
+            json={"title": "   ", "messages": [{"role": "user", "content": "Halo"}]},
+            headers={"Authorization": "Bearer user-token"},
+        )
+        self.assertEqual(response.status_code, 422)
 
     def test_knowledge_upload_rejects_oversized_document(self):
         self.authenticated()
