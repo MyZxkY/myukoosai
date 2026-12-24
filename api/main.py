@@ -70,6 +70,9 @@ class KnowledgeSave(BaseModel):
     filename: str | None = Field(default=None, max_length=180)
     content_base64: str | None = Field(default=None, max_length=2800000)
 
+class ConversationRename(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+
 
 
 class UserPreferences(BaseModel):
@@ -563,6 +566,23 @@ def save_conversation(payload: ConversationSave,
         )
     if not rows:
         raise HTTPException(status_code=404, detail="Percakapan tidak ditemukan atau tidak dapat disimpan.")
+    return rows[0]
+
+
+@app.patch("/api/conversations/{conversation_id}", tags=["conversations"])
+def rename_conversation(conversation_id: UUID, payload: ConversationRename,
+                        user: dict = Depends(verify_supabase_access_token),
+                        authorization: str = Header(default="")) -> dict:
+    token = authorization.removeprefix("Bearer ").strip()
+    rows = supabase_rest(
+        "PATCH", "myukoosai_web_conversations", token,
+        params={"id": f"eq.{conversation_id}", "user_id": f"eq.{user['id']}",
+                "select": "id,title,updated_at"},
+        payload={"title": payload.title.strip(), "updated_at": datetime.now(timezone.utc).isoformat()},
+        prefer="return=representation",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Percakapan tidak ditemukan.")
     return rows[0]
 
 
