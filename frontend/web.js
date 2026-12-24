@@ -207,23 +207,28 @@ document.getElementById("knowledge-form").addEventListener("submit", async (even
   const file = fileInput.files?.[0];
   const feedback = document.getElementById("knowledge-feedback");
   if (!file) return;
-  if (file.size > 20000) {
-    feedback.textContent = "Ukuran file maksimal 20 KB.";
+  if (file.size > 2 * 1024 * 1024) {
+    feedback.textContent = "Ukuran file maksimal 2 MB.";
     return;
   }
-  const allowed = /\\.(txt|md|csv|json)$/i.test(file.name);
+  const allowed = /\\.(txt|md|csv|json|pdf|docx)$/i.test(file.name);
   if (!allowed) {
-    feedback.textContent = "Format file belum didukung. Gunakan TXT, MD, CSV, atau JSON.";
+    feedback.textContent = "Format file belum didukung. Gunakan TXT, MD, CSV, JSON, PDF, atau DOCX.";
     return;
   }
-  feedback.textContent = "Membaca dokumen…";
+  feedback.textContent = "Membaca dan mengekstrak dokumen…";
   try {
-    const content = await file.text();
-    if (!content.trim() || content.length > 20000) throw new Error("Dokumen kosong atau melebihi batas 20.000 karakter.");
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("File gagal dibaca."));
+      reader.readAsDataURL(file);
+    });
+    const contentBase64 = String(dataUrl).split(",", 2)[1] || "";
     const title = document.getElementById("knowledge-title").value.trim() || file.name;
     const saved = await api("/api/knowledge", {
       method: "POST",
-      body: JSON.stringify({ title, content }),
+      body: JSON.stringify({ title, filename: file.name, content_base64: contentBase64 }),
     });
     feedback.textContent = `Dokumen "${saved.title}" berhasil disimpan.`;
     fileInput.value = "";
