@@ -1,4 +1,6 @@
 """Standalone API and static web shell for gradual migration."""
+import base64
+import io
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,7 +63,9 @@ class ConversationSave(BaseModel):
 
 class KnowledgeSave(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    content: str = Field(min_length=1, max_length=20000)
+    content: str | None = Field(default=None, max_length=20000)
+    filename: str | None = Field(default=None, max_length=180)
+    content_base64: str | None = Field(default=None, max_length=2800000)
 
 
 def supabase_config() -> tuple[str, str]:
@@ -305,6 +309,51 @@ def chat_endpoint(payload: ChatRequest, user: dict = Depends(verify_supabase_acc
     return {"user_id": user["id"], "message": reply, "provider": provider, "model": model}
 
 
+def extract_uploaded_document(payload: KnowledgeSave) -> str:
+    """Extract text from supported uploads with strict size limits."""
+    if payload.content is not None:
+        content = payload.content.strip()
+    else:
+        filename = (payload.filename or "").strip()
+        encoded = payload.content_base64 or ""
+        if not filename or not encoded:
+            raise HTTPException(status_code=422, detail="Konten atau file wajib diisi.")
+        if len(encoded) > 2800000:
+            raise HTTPException(status_code=413, detail="Ukuran file maksimal 2 MB.")
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, base64.binascii.Error):
+            raise HTTPException(status_code=422, detail="Data file tidak valid.")
+        if len(raw) > 2 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Ukuran file maksimal 2 MB.")
+        suffix = Path(filename).suffix.lower()
+        try:
+            if suffix in {".txt", ".md", ".csv", ".json"}:
+                content = raw.decode("utf-8-sig")
+            elif suffix == ".pdf":
+                from pypdf import PdfReader
+                reader = PdfReader(io.BytesIO(raw))
+                if len(reader.pages) > 50:
+                    raise HTTPException(status_code=413, detail="PDF maksimal 50 halaman.")
+                content = "\n".join(page.extract_text() or "" for page in reader.pages)
+            elif suffix == ".docx":
+                from docx import Document
+                document = Document(io.BytesIO(raw))
+                content = "\n".join(paragraph.text for paragraph in document.paragraphs)
+            else:
+                raise HTTPException(status_code=415, detail="Format didukung: TXT, MD, CSV, JSON, PDF, DOCX.")
+        except HTTPException:
+            raise
+        except (UnicodeDecodeError, ValueError, OSError, KeyError):
+            raise HTTPException(status_code=422, detail="File rusak atau tidak dapat dibaca.")
+        except ImportError:
+            raise HTTPException(status_code=503, detail="Ekstraktor dokumen belum tersedia.")
+    if not content:
+        raise HTTPException(status_code=422, detail="Dokumen kosong atau tidak memiliki teks.")
+    if len(content) > 20000:
+        raise HTTPException(status_code=413, detail="Teks hasil ekstraksi maksimal 20.000 karakter.")
+    return content
+
 @app.get("/api/knowledge", tags=["knowledge"])
 def list_knowledge(user: dict = Depends(verify_supabase_access_token),
                    authorization: str = Header(default="")) -> list:
@@ -320,10 +369,11 @@ def create_knowledge(payload: KnowledgeSave,
                      user: dict = Depends(verify_supabase_access_token),
                      authorization: str = Header(default="")) -> dict:
     token = authorization.removeprefix("Bearer ").strip()
+    content = extract_uploaded_document(payload)
     rows = supabase_rest(
         "POST", "myukoosai_web_knowledge", token,
         params={"select": "id,title,created_at,updated_at"},
-        payload={"user_id": user["id"], "title": payload.title, "content": payload.content},
+        payload={"user_id": user["id"], "title": payload.title, "content": content},
         prefer="return=representation",
     )
     if not rows:
