@@ -309,6 +309,14 @@ async function persistConversation() {
 }
 
 
+function getSelectedPlugins() {
+  const plugins = [];
+  if (document.getElementById("web-search-toggle").checked) plugins.push("web_search");
+  if (document.getElementById("knowledge-plugin-toggle").checked) plugins.push("knowledge_base");
+  if (document.getElementById("agent-mode-toggle").checked) plugins.push("agent_mode");
+  return plugins;
+}
+
 function downloadJson(filename, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -427,6 +435,11 @@ async function loadPreferences() {
     if (prefs.prompt_preset) presetSelect.value = prefs.prompt_preset;
     document.getElementById('web-search-toggle').checked = Boolean(prefs.web_search);
     document.getElementById('agent-mode-toggle').checked = Boolean(prefs.agent_mode);
+    if (Array.isArray(prefs.plugins)) {
+      document.getElementById('web-search-toggle').checked = prefs.plugins.includes('web_search');
+      document.getElementById('knowledge-plugin-toggle').checked = prefs.plugins.includes('knowledge_base');
+      document.getElementById('agent-mode-toggle').checked = prefs.plugins.includes('agent_mode');
+    }
     document.getElementById('personal-memory').value = Array.isArray(prefs.personal_memory) ? prefs.personal_memory.join('\n') : '';
   } catch (error) { document.getElementById('preferences-feedback').textContent = error.message; }
 }
@@ -435,7 +448,7 @@ document.getElementById('save-preferences').addEventListener('click', async () =
   const memory = document.getElementById('personal-memory').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   if (memory.length > 30 || memory.some((x) => x.length > 500)) { feedback.textContent = 'Maksimal 30 catatan, masing-masing 500 karakter.'; return; }
   try {
-    await api('/api/preferences', { method: 'PUT', body: JSON.stringify({ provider: providerSelect.value, model: modelSelect.value || null, temperature: Number(document.getElementById('temperature-control').value), system_prompt: document.getElementById('system-prompt').value, web_search: document.getElementById('web-search-toggle').checked, agent_mode: document.getElementById('agent-mode-toggle').checked, prompt_preset: presetSelect.value, personal_memory: memory }) });
+    await api('/api/preferences', { method: 'PUT', body: JSON.stringify({ provider: providerSelect.value, model: modelSelect.value || null, temperature: Number(document.getElementById('temperature-control').value), system_prompt: document.getElementById('system-prompt').value, web_search: document.getElementById('web-search-toggle').checked, agent_mode: document.getElementById('agent-mode-toggle').checked, plugins: getSelectedPlugins(), prompt_preset: presetSelect.value, personal_memory: memory }) });
     feedback.textContent = 'Preferensi dan memori tersimpan di akun.';
   } catch (error) { feedback.textContent = error.message; }
 });
@@ -615,6 +628,7 @@ form.addEventListener("submit", async (event) => {
         system_prompt: document.getElementById("system-prompt").value.trim() || null,
         web_search: document.getElementById("web-search-toggle").checked,
         agent_mode: document.getElementById("agent-mode-toggle").checked,
+        plugins: getSelectedPlugins(),
       }),
     });
     currentMessages.push(reply.message);
